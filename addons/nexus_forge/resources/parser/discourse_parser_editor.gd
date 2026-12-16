@@ -526,7 +526,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 						var call_metadata: Dictionary = call_data.get("metadata", E)
 						var method_str: StringName = call_metadata.get("method", &"")
 						
-						if NexusForge.Discourse.API.has_method(method_str):
+						if API.has_method(method_str):
 							var call_args: Array = []
 							
 							for arg_connection in call_metadata.get("arguments", NFArrayUtils.EMPTY):
@@ -537,7 +537,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 							
 							var notif_args: Array = call_args.duplicate(true)
 							
-							NexusForge.Discourse.API.callv(
+							API.callv(
 									method_str,
 									call_args)
 							
@@ -559,7 +559,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 						var signal_metadata: Dictionary = signal_data.get("metadata", E)
 						var signal_str: StringName = signal_metadata.get("signal", &"")
 						
-						if NexusForge.Discourse.API.has_signal(signal_str):
+						if API.has_signal(signal_str):
 							var signal_args: Array = []
 							
 							for arg_connection in signal_metadata.get("arguments", NFArrayUtils.EMPTY):
@@ -570,7 +570,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 							
 							var notif_args: Array = signal_args.duplicate(true)
 							var api_signal: Signal = Signal(
-									NexusForge.Discourse.API,
+									API,
 									signal_str)
 							
 							api_signal.emit.callv(signal_args)
@@ -596,7 +596,8 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 					var data_to_match: Variant = _get_data_editor(node_with_data)
 				
 					for case:Dictionary in metadata.get("cases", NFArrayUtils.EMPTY):
-						if case.get("value") == data_to_match:
+						var case_val: Variant = case.get("value")
+						if _can_compare(case_val, data_to_match, OP_EQUAL) and case.get("value") == data_to_match:
 							next_node = case.get(O, E).get("next_node", E).get(T, "")
 							break
 				
@@ -836,7 +837,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 		NodeTypes.CALLABLE_RETURN:
 			var method_str: StringName = metadata.get("method", &"")
 			
-			if not NexusForge.Discourse.API.has_method(method_str):
+			if not API.has_method(method_str):
 				NFPluginGameHandler._log_msg(
 						"discourse",
 						"Trying to get data from non-existent method '%s'. Returning fallback." % method_str,
@@ -849,7 +850,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 				if arg_node.is_empty():
 					continue
 				args.append(_get_data_editor(arg_node, null, _remaining_travels - 1))
-			return NexusForge.Discourse.API.callv(
+			return API.callv(
 					method_str,
 					args)
 		NodeTypes.DATA_EVENT:
@@ -884,7 +885,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 							"discourse",
 							 "Couldn't access Callable node '%s' connected to node with ID '%s'" % [callable_node, data.get("name", "[UNKNOWN]")],
 							NFPluginGameHandler._LogLevel.ERROR)
-				elif NexusForge.Discourse.API.has_method(method_str):
+				elif API.has_method(method_str):
 					var call_args: Array = []
 					
 					for arg_connection in call_data["metadata"]["arguments"]:
@@ -895,7 +896,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 					
 					var notif_args: Array = call_args.duplicate(true)
 					
-					NexusForge.Discourse.API.callv(
+					API.callv(
 							method_str,
 							call_args)
 						
@@ -916,10 +917,10 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 							"discourse",
 							"Couldn't access Signal node '%s' connected to node with ID '%s'" % [signal_node, data.get("name", "[UNKNOWN]")],
 							NFPluginGameHandler._LogLevel.ERROR)
-				elif NexusForge.Discourse.API.has_signal(signal_str):
+				elif API.has_signal(signal_str):
 					var signal_args: Array = []
 					var api_signal: Signal = Signal(
-						NexusForge.Discourse.API,
+						API,
 						signal_str)
 					
 					for arg_connection in signal_meta.get("arguments", NFArrayUtils.EMPTY):

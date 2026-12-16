@@ -188,7 +188,7 @@ func _get_text_data(dialog_id: StringName, node_id: StringName) -> Dictionary:
 	
 	if _dialog_overrides != null:
 		var override: Variant = _dialog_overrides.get_override(node_id, locale)
-		if typeof(override) == TYPE_STRING:
+		if override is String:
 			data["is_override"] = true
 			base_string = override
 	
