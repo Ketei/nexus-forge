@@ -124,7 +124,7 @@ var _phrase_overrides: Dictionary[String, DiscourseDialog.NFPhraseEntryOverride]
 func _init() -> void:
 	_conversation_cache = NFLRUResourceCache.new()
 	API = DiscourseAPI.new()
-	_parser_regex.compile("\\{(\\![a-zA-Z\\_][a-zA-Z0-9\\_]*(?:\\|[^\\}]+)?|(?:[\\?\\&\\$][^\\}]+))\\}")
+	_parser_regex.compile("\\{(![a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?|[?&$](?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
 
 
 # Reads the exported JSON map from the .pck to build relationships between 
@@ -220,12 +220,9 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 				continue
 			
 			random_processed[rgx_result.get_string()] = null
-			var c: Callable = _build_callable_for_random(
-					slice.substr(1))
+			var c: Callable = _build_callable_for_random(slice)
 			
-			parsed.set_format_callable(
-					slice,
-					c)
+			parsed.set_format_callable(slice, c)
 		
 		elif token == "!":
 			if functions_processed.has(rgx_result.get_string()):
@@ -234,7 +231,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 			
 			parsed.set_format_callable(
 					rgx_result.get_string(1),
-					_build_callable_for_method(slice.substr(1)))
+					_build_callable_for_method(slice))
 		
 		elif token == "$":
 			if variables_processed.has(rgx_result.get_string()):
@@ -243,7 +240,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 			
 			parsed.set_format_callable(
 				rgx_result.get_string(1),
-				_build_callable_for_variable(slice.substr(1)))
+				_build_callable_for_variable(slice))
 		
 		elif token == "&":
 			if phrases_processed.has(rgx_result.get_string()):
@@ -267,8 +264,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 				var phrase_token: String = phrase_item[0]
 				
 				if phrase_token == "?":
-					var c: Callable = _build_callable_for_random(
-							phrase_item.substr(1))
+					var c: Callable = _build_callable_for_random(phrase_item)
 					parsed.set_format_phrase_callable(
 							slice,
 							phrase_item,
@@ -278,13 +274,13 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 					parsed.set_format_phrase_callable(
 							slice,
 							phrase_item,
-							_build_callable_for_method(phrase_item.substr(1)))
+							_build_callable_for_method(phrase_item))
 				
 				elif phrase_token == "$":
 					parsed.set_format_phrase_callable(
 							slice,
 							phrase_item,
-							_build_callable_for_variable(phrase_item.substr(1)))
+							_build_callable_for_variable(phrase_item))
 	
 	_dialog_resource.parsed_dialog_cache.cache_data(
 		DUUID,
@@ -294,7 +290,8 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 
 
 func _build_callable_for_random(random_string: String) -> Callable:
-	var slices: PackedStringArray = _split_top_level_pipes(random_string)
+	var clean_string: String = random_string.trim_prefix("?").strip_edges()
+	var slices: PackedStringArray = _split_top_level_pipes(clean_string)
 	var items: Array[Callable] = []
 	
 	# "Hello|!method(a,b,c)|$foo/bar"
@@ -325,7 +322,7 @@ func _build_random_lazy_wrapper(items: Array[Callable]) -> String:
 
 
 func _build_callable_for_variable(text: String) -> Callable:
-	var clean_text: String = text.trim_prefix("$")
+	var clean_text: String = text.trim_prefix("$").strip_edges()
 	var callable: Callable = Callable(
 			NexusForge.Blackboard.get_variable.bind(
 					clean_text, "[VARIABLE '%s' NOT FOUND]" % clean_text))
@@ -376,7 +373,10 @@ func _build_callable_for_method(text: String) -> Callable:
 											i - arg_start).strip_edges())
 						break
 				elif ch == "," and depth == 1:
-					raw_arguments.append(clean_text.substr(arg_start, i - arg_start).strip_edges())
+					raw_arguments.append(
+							clean_text.substr(
+									arg_start,
+									i - arg_start).strip_edges())
 					arg_start = i + 1
 		
 		if not closed_at_end:
@@ -403,7 +403,8 @@ func _build_callable_for_method(text: String) -> Callable:
 	
 	for clean_arg: String in raw_arguments:
 		if clean_arg.begins_with("$"):
-			final_arguments.append(_build_callable_for_variable(clean_arg))
+			final_arguments.append(
+					_build_callable_for_variable(clean_arg))
 		elif clean_arg.begins_with("!"):
 			final_arguments.append(
 					_build_callable_for_method(clean_arg))
@@ -2140,7 +2141,6 @@ func _split_top_level_pipes(text: String) -> PackedStringArray:
 		if escaped:
 			escaped = false
 			continue
-		# Changed: track backslashes both inside and outside quotes
 		if ch == "\\":
 			escaped = true
 			continue
