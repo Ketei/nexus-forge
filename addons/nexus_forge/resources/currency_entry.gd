@@ -15,7 +15,7 @@ var value: int = 1:
 		if NFBitUtils.is_bit_index(_flags, 63, false):
 			value = maxi(1, v)
 ## The custom data of the currency.
-var custom_data: Dictionary[StringName, Variant] = {}
+var custom_data: Dictionary[String, Variant] = {}
 var _flags: int = 0
 
 

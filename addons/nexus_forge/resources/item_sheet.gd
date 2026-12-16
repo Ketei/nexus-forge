@@ -46,7 +46,7 @@ static var _name_desc_regex: RegEx
 ## An array contaning the item flags.
 @export var flags: Array[ItemFlag] = []
 ## Custom data of the item.
-@export var custom_data: Dictionary[StringName, Variant] = {}
+@export var custom_data: Dictionary[String, Variant] = {}
 
 var _name_builder: Callable = Callable()
 var _description_builder: Callable = Callable()

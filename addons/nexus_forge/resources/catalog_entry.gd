@@ -8,7 +8,7 @@ var name: String = ""
 var description: String = ""
 var _flags: int = 0
 ## Custom data assigned to this entry.
-var custom_data: Dictionary[StringName, Variant] = {}
+var custom_data: Dictionary[String, Variant] = {}
 
 
 ## Returns if this entry is from a built-in item, or was added in programatically.

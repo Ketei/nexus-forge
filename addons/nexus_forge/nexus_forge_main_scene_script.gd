@@ -128,7 +128,7 @@ func ready_plugin(use_discourse: bool, use_characters: bool, use_species: bool, 
 		tool_tab_bar.add_tab("Items", load("res://addons/nexus_forge/icons/chest_full.svg"))
 	if recipes != null:
 		tool_container.add_child(recipes)
-		tool_tab_bar.add_tab("Recipes", load("res://addons/nexus_forge/icons/bluepring_fill.svg"))
+		tool_tab_bar.add_tab("Recipes", load("res://addons/nexus_forge/icons/blueprint_fill.svg"))
 	if quests != null:
 		tool_container.add_child(quests)
 		tool_tab_bar.add_tab("Quests", load("res://addons/nexus_forge/icons/scroll.svg"))

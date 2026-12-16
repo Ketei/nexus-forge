@@ -14,4 +14,4 @@ extends Resource
 @export var output: Array[NFRecipeItem] = []
 
 ## The custom data of the recipe
-@export var custom_data: Dictionary[StringName, Variant] = {}
+@export var custom_data: Dictionary[String, Variant] = {}

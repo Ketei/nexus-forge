@@ -5,8 +5,8 @@ extends Resource
 ## A resource holding species basic data.
 ##
 ## This resource holds values for names, description, data, stats, skills and
-## traits in a raw form(String, int, float, etc.)[br]
-## For stats, skills and traits it can hold the values for inexistent properties
+## traits in a raw form (String, int, float, etc.)[br]
+## For stats, skills and traits it can hold the values for non-existent properties
 ## but these will be ignored when calling a method that returns an object.
 
 # When inheriting stats, after the multiplication, it'll be snapped to this
@@ -59,8 +59,8 @@ func _species_stat_data(species_id: StringName, use_inheritance: bool) -> Dictio
 		dominant_parent: null}
 	
 	if _species.has(recessive_parent):
-		var dominant_genes: Dictionary[StringName, float] = _species[dominant_parent]["stats"]
-		var recessive_genes: Dictionary[StringName, float] = _species[recessive_parent]["stats"]
+		var dominant_genes: Dictionary = _species[dominant_parent]["stats"]
+		var recessive_genes: Dictionary = _species[recessive_parent]["stats"]
 		var hybrid_genes: Dictionary[StringName, float] = {}
 		
 		for stat_id in dominant_genes.keys():
@@ -169,8 +169,8 @@ func _species_skill_data(species_id: StringName, use_inheritance: bool) -> Dicti
 		dominant_parent: null}
 	
 	if _species.has(recessive_parent):
-		var dominant_genes: Dictionary[StringName, int] = _species[dominant_parent]["skills"]
-		var recessive_genes: Dictionary[StringName, int] = _species[recessive_parent]["skills"]
+		var dominant_genes: Dictionary = _species[dominant_parent]["skills"]
+		var recessive_genes: Dictionary = _species[recessive_parent]["skills"]
 		var hybrid_genes: Dictionary[StringName, int] = {}
 		
 		for skill_id in dominant_genes.keys():
@@ -264,8 +264,8 @@ func _species_trait_data(species_id: StringName, use_inheritance: bool) -> Dicti
 		dominant_parent: null}
 	
 	if _species.has(recessive_parent):
-		var dominant_genes: Dictionary[StringName, int] = _species[dominant_parent]["traits"]
-		var recessive_genes: Dictionary[StringName, int] = _species[recessive_parent]["traits"]
+		var dominant_genes: Dictionary = _species[dominant_parent]["traits"]
+		var recessive_genes: Dictionary = _species[recessive_parent]["traits"]
 		var hybrid_genes: Dictionary[StringName, int] = {}
 		
 		for trait_id in dominant_genes.keys():
@@ -379,16 +379,22 @@ func species() -> Array[StringName]:
 
 ## Creates a new species with [param species_id] unless it already exists.
 func create_species(species_id: StringName, parent_species: StringName = &"", recessive_species: StringName = &"") -> void:
-	if _species.has(species_id):
+	if _species.has(species_id) or species_id.is_empty():
 		return
 	elif species_id == parent_species or species_id == recessive_species:
 		NFPluginGameHandler._log_msg(
 				"kindred",
-				"Tried to register species '%s' with itself as their genetic parent. Aborting.",
+				"Tried to register species '%s' with itself as their genetic parent. Aborting." % species_id,
 				NFPluginGameHandler._LogLevel.ERROR)
 		return
 	
-	var data: Dictionary[StringName, Variant] = {}
+	var valid_parent: StringName = parent_species if _species.has(parent_species) else &""
+	var valid_recessive: StringName = recessive_species
+	
+	if valid_parent.is_empty() or valid_parent == valid_recessive or not _species.has(valid_recessive):
+		valid_recessive = &""
+	
+	var data: Dictionary[String, Variant] = {}
 	var stats: Dictionary[StringName, float] = {}
 	var skills: Dictionary[StringName, int] = {}
 	var traits: Dictionary[StringName, int] = {}
@@ -397,8 +403,8 @@ func create_species(species_id: StringName, parent_species: StringName = &"", re
 	data.assign(default_data)
 	
 	var new_species: Dictionary[String, Variant] = {
-		"parent_dominant": parent_species,
-		"parent_recessive": recessive_species,
+		"parent_dominant": valid_parent,
+		"parent_recessive": valid_recessive,
 		"name": "",
 		"description": "",
 		"custom_data": data,
@@ -428,11 +434,8 @@ func get_subspecies_of(from_species: StringName) -> Array[StringName]:
 
 ## Creates a new species using a [NFSpeciesSheet]. Creation will fail if the species
 ## already exists.[br]
-## [param subspecies_of] will allow you to set [param species_sheet] as a subspecies
-## as long as [param subspecies_of] exists. If not it'll be set as a "top-level"
-## species.
-func register_species(species_sheet: NFSpeciesSheet, subspecies_of: StringName = &"", recessive_subspecies: StringName = &"") -> void:
-	if _species.has(species_sheet.id):
+func register_species(species_sheet: NFSpeciesSheet) -> void:
+	if species_sheet == null or species_sheet.id.is_empty() or _species.has(species_sheet.id):
 		return
 	
 	var stats: Dictionary[StringName, float] = {}
@@ -464,8 +467,14 @@ func register_species(species_sheet: NFSpeciesSheet, subspecies_of: StringName =
 			var trait_value: int = int(trait_obj.get_entry(trait_id))
 			traits[trait_id] = trait_value
 	
-	var true_dom: StringName = subspecies_of if _species.has(subspecies_of) else &""
-	var true_sub: StringName = recessive_subspecies if _species.has(recessive_subspecies) else &""
+	var true_dom: StringName = species_sheet.dominant_species
+	var true_sub: StringName = species_sheet.recessive_species
+	
+	if not true_dom.is_empty() and not _species.has(true_dom):
+		true_dom = &""
+	if not true_sub.is_empty():
+		if true_dom.is_empty() or true_dom == true_sub or not _species.has(true_sub):
+			true_sub = &""
 	
 	var new_species: Dictionary[String, Variant] = {
 		"parent_dominant": true_dom,
@@ -499,7 +508,16 @@ func link_species(species_id: StringName, parent_species: StringName, recessive_
 	if entry == null:
 		return
 	
+	if not parent_species.is_empty() and recessive_species == parent_species:
+		recessive_species = &""
+		NFPluginGameHandler._log_msg(
+				"kindred",
+				"Parent species and recessive species can't be the same. Clearing recessive species.",
+				NFPluginGameHandler._LogLevel.WARNING)
+	
 	var dominant_found: bool = _species.has(parent_species)
+	if not dominant_found and not recessive_species.is_empty():
+		recessive_species = &""
 	var submissive_found: bool = _species.has(recessive_species)
 	
 	if (dominant_found and species_id == parent_species) or (submissive_found and species_id == recessive_species):
@@ -512,9 +530,7 @@ func link_species(species_id: StringName, parent_species: StringName, recessive_
 	if dominant_found and _is_ancestor_of(species_id, parent_species):
 		NFPluginGameHandler._log_msg(
 				"kindred",
-				"Cannot link species '%s' to dominant parent '%s': '%s' is already an ancestor of '%s'. Aborting." % [
-						species_id,
-						parent_species,
+				"Cannot link species '%s' to dominant parent '%s': cyclic ancestry detected. Aborting." % [
 						species_id,
 						parent_species],
 				NFPluginGameHandler._LogLevel.ERROR)
@@ -523,9 +539,7 @@ func link_species(species_id: StringName, parent_species: StringName, recessive_
 	if submissive_found and _is_ancestor_of(species_id, recessive_species):
 		NFPluginGameHandler._log_msg(
 				"kindred",
-				"Cannot link species '%s' to recessive parent '%s': '%s' is already an ancestor of '%s'. Aborting." % [
-						species_id,
-						recessive_species,
+				"Cannot link species '%s' to recessive parent '%s': cyclic ancestry detected. Aborting." % [
 						species_id,
 						recessive_species],
 				NFPluginGameHandler._LogLevel.ERROR)
@@ -566,7 +580,7 @@ func unlink_species(species_id: StringName, clear_dominant: bool = true, clear_r
 		entry["parent_recessive"] = &""
 
 
-## Returns the parent species of [param of_species].
+## Returns the parent species of [param species_id].
 func get_dominant_species_of(species_id: StringName) -> StringName:
 	return _species.get(species_id, NFDictUtils.EMPTY).get("parent_dominant", &"")
 
@@ -603,7 +617,7 @@ func get_species_description(species_id: StringName) -> String:
 	return _species.get(species_id, NFDictUtils.EMPTY).get("description", "")
 
 
-## Sets the description of [param species_id] to [param new_name].
+## Sets the description of [param species_id] to [param description].
 func set_species_description(species_id: StringName, description: String) -> void:
 	if not _species.has(species_id):
 		return
@@ -617,10 +631,15 @@ func set_species_data(species_id: StringName, data_key: String, data: Variant) -
 	if not _species.has(species_id):
 		return
 	
+	var s_data: Dictionary = _species[species_id]
+	if not s_data.has("custom_data"):
+		s_data["custom_data"] = NFDictUtils.create_typed(TYPE_STRING, TYPE_NIL)
+	var target: Dictionary = s_data["custom_data"]
+	
 	if data == null:
-		_species[species_id]["custom_data"].erase(data_key)
+		target.erase(data_key)
 	else:
-		_species[species_id]["custom_data"][data_key] = data
+		target[data_key] = data
 
 
 ## Returns the data with [param data_key] from the [param species_id] or
@@ -634,17 +653,12 @@ func get_species_data(species_id: StringName, data_key: String) -> Variant:
 
 ## Returns a copy of the custom data of species [param species_id].
 func get_species_custom_data(species_id: StringName) -> Dictionary[String, Variant]:
-	var entry: Variant = _species.get(species_id)
+	var entry: Dictionary = _species.get(species_id, NFDictUtils.EMPTY)
+	var c_data: Dictionary = entry.get("custom_data", NFDictUtils.EMPTY)
 	var custom_data: Dictionary[String, Variant] = {}
-	if typeof(entry) != TYPE_DICTIONARY:
-		return custom_data
-	
-	var data: Dictionary = entry.get("custom_data")
-	if typeof(data) != TYPE_DICTIONARY:
-		return custom_data
-	
-	custom_data.assign(data)
-	return custom_data.duplicate(true)
+	if not c_data.is_empty():
+		custom_data.assign(c_data.duplicate(true))
+	return custom_data
 
 
 ## Returns [code]true[/code] if [param species_id] has custom data with key
@@ -666,14 +680,16 @@ func clear_species_data(species_id: StringName) -> void:
 	if not _species.has(species_id):
 		return
 	
-	_species[species_id]["custom_data"].clear()
+	var target: Dictionary = _species[species_id].get("custom_data", NFDictUtils.EMPTY)
+	if not target.is_empty():
+		_species[species_id]["custom_data"].clear()
 
 
 ## Returns the value of [param stat_id] assigned to the species with
 ## [param species_id] or 0 if the stat isn't assigned on the species.
 func get_species_stat_value(species_id: StringName, stat_id: StringName) -> float:
 	var e: Dictionary = NFDictUtils.EMPTY
-	var stats_dict: Dictionary = _species.get(species_id, e)
+	var stats_dict: Dictionary = _species.get(species_id, e).get("stats", e)
 	var stat_data: Variant = stats_dict.get(stat_id, 0.0)
 	
 	var type: int = typeof(stat_data)
@@ -682,9 +698,9 @@ func get_species_stat_value(species_id: StringName, stat_id: StringName) -> floa
 	return 0.0
 
 
-## Returns a [NFStatBlock] with the stats of the [param species_id].[br]
+## Returns an object with the stats of the [param species_id].[br]
 ## The species will have inherited the stats of the parent species
-## using the [code]Species Genetic Dillution[/code] setting if
+## using the [code]Species Genetic Dilution[/code] setting if
 ## [param inherit] is [code]true[/code].
 func get_species_stats(species_id: StringName, inherit: bool = true) -> NFSpeciesStatCatalog:
 	var new_block: NFSpeciesStatCatalog = NFSpeciesStatCatalog.new()
@@ -704,8 +720,12 @@ func get_species_stats(species_id: StringName, inherit: bool = true) -> NFSpecie
 func set_species_stat_value(species_id: StringName, stat_id: StringName, value: float) -> void:
 	if not _species.has(species_id):
 		return
+	var data: Dictionary = _species[species_id]
+	if not data.has("stats"):
+		data["stats"] = NFDictUtils.create_typed(TYPE_STRING_NAME, TYPE_FLOAT)
+	var target: Dictionary = data["stats"]
 	
-	_species[species_id]["stats"][stat_id] = value
+	target[stat_id] = value
 
 
 ## Returns [code]true[/code] if [param species_id] has [param stat_id] assigned.
@@ -723,27 +743,30 @@ func erase_species_stat(species_id: StringName, stat_id: StringName) -> void:
 func set_species_skill_value(species_id: StringName, skill_id: StringName, value: int) -> void:
 	if not _species.has(species_id):
 		return
-	
-	_species[species_id]["skills"][skill_id] = value
+	var data: Dictionary = _species[species_id]
+	if not data.has("skills"):
+		data["skills"] = NFDictUtils.create_typed(TYPE_STRING_NAME, TYPE_INT)
+	var target: Dictionary = data["skills"]
+	target[skill_id] = value
 
 
 ## Returns the value of [param skill_id] assigned to the species with
 ## [param species_id] or 0 if the skill isn't assigned on the species.
 func get_species_skill_value(species_id: StringName, skill_id: StringName) -> int:
 	var e: Dictionary = NFDictUtils.EMPTY
-	var skills_dict: Dictionary = _species.get(_species, e).get("skills", e)
-	var data: Variant = skills_dict.get(skill_id, 0.0)
+	var skills_dict: Dictionary = _species.get(species_id, e).get("skills", e)
+	var data: Variant = skills_dict.get(skill_id, 0)
 	
 	var type: int = typeof(data)
 	
 	if type == TYPE_INT or type == TYPE_FLOAT:
-		return data
+		return int(data)
 	return 0
 
 
-## Returns a [NFSkillSet] with the skills of the [param species_id].[br]
-## The species will have inherited the stats of the parent species
-## using the [code]Species Genetic Dillution[/code] setting if
+## Returns an object with the skills of the [param species_id].[br]
+## The species will have inherited the attributes of the parent species
+## using the [code]Species Genetic Dilution[/code] setting if
 ## [param inherit] is [code]true[/code].
 func get_species_skills(species_id: StringName, inherit: bool = true) -> NFSpeciesStatCatalog:
 	var new_set: NFSpeciesStatCatalog = NFSpeciesStatCatalog.new()
@@ -774,8 +797,12 @@ func erase_species_skill(species_id: StringName, skill_id: StringName) -> void:
 func set_species_trait_value(species_id: StringName, trait_id: StringName, value: int) -> void:
 	if not _species.has(species_id):
 		return
+	var data: Dictionary = _species[species_id]
+	if not data.has("traits"):
+		data["traits"] = NFDictUtils.create_typed(TYPE_STRING_NAME, TYPE_INT)
+	var target: Dictionary = data["traits"]
 	
-	_species[species_id]["traits"][trait_id] = value
+	target[trait_id] = value
 
 
 ## Returns the value of [param trait_id] assigned to the species with
@@ -783,17 +810,17 @@ func set_species_trait_value(species_id: StringName, trait_id: StringName, value
 func get_species_trait_value(species_id: StringName, trait_id: StringName) -> int:
 	var e: Dictionary = NFDictUtils.EMPTY
 	var traits_dict: Dictionary = _species.get(species_id, e).get("traits", e)
-	var data: Variant = traits_dict.get(trait_id, 0.0)
+	var data: Variant = traits_dict.get(trait_id, 0)
 	
 	var type: int = typeof(data)
 	if type == TYPE_INT or type == TYPE_FLOAT:
-		return data
+		return int(data)
 	return 0
 
 
-## Returns a [NFTraitBlock] with the traits of the [param species_id].[br]
-## The species will have inherited the stats of the parent species
-## using the [code]Species Genetic Dillution[/code] setting if
+## Returns an object with the traits of the [param species_id].[br]
+## The species will have inherited the attributes of the parent species
+## using the [code]Species Genetic Dilution[/code] setting if
 ## [param inherit] is [code]true[/code].
 func get_species_traits(species_id: StringName, inherit: bool = true) -> NFSpeciesStatCatalog:
 	var new_block: NFSpeciesStatCatalog = NFSpeciesStatCatalog.new()
