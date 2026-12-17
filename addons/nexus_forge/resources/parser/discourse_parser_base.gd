@@ -533,7 +533,7 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 				
 				if text_source_node.is_empty():
 					var text_data: Dictionary[String, Variant] = _dialog_resource._get_text_data(dialog_id, current_node)
-					var dialogue_data: Dictionary = {
+					var dialogue_data: Dictionary[String, Variant] = {
 						"text": _parse_dialog(
 								String(current_node),
 								text_data["text"],
@@ -1237,6 +1237,7 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 			_next_id = &""
 			_resource_id = &""
 			_dialog_resource = null
+			_conversation_started = false
 			return false
 		
 		var d_o: RefCounted = _dialog_edits.get(dialog_str)
@@ -1255,6 +1256,8 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 		_next_id = starting_id
 	else:
 		_next_id = _dialog_resource.entry_node
+	
+	_conversation_started = false
 	
 	return true
 

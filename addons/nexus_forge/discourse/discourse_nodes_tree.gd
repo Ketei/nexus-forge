@@ -154,19 +154,21 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 				else:
 					data.move_after(at_node)
 	
-	var is_node: bool = dropped_item.get_metadata(0)["is_node"]
+	var metadata: Dictionary = dropped_item.get_metadata(0)
+	var is_node: bool = metadata["is_node"]
 	var old_name: String = dropped_item.get_text(0)
 	var new_name: String = old_name
-	var uuid: String = dropped_item.get_metadata(0)["uuid"]
+	var uuid: String = ""
 	
 	if is_node:
-		new_name = get_unique_name_for_node(old_name, dropped_item.get_metadata(0)["type"], dropped_item)
+		new_name = get_unique_name_for_node(old_name, metadata["type"], dropped_item)
+		uuid = metadata["uuid"]
 	else:
 		new_name = get_unique_name_on_tree(dropped_item.get_parent(), old_name, dropped_item)
 		
 	if new_name != old_name:
 		dropped_item.set_text(0, new_name)
-		dropped_item.get_metadata(0)["name"] = new_name
+		metadata["name"] = new_name
 	
 	var new_index: int = dropped_item.get_index()
 	var new_path: String = get_path_to_item(dropped_item)
@@ -644,7 +646,9 @@ func search_for_node(pattern: String) -> void:
 func set_node_id(uuid: String, id: String) -> void:
 	if not nodes.has(uuid):
 		return
-	nodes[uuid].set_text(0, id)
+	var tree: TreeItem = nodes[uuid]
+	tree.set_text(0, id)
+	tree.get_metadata(0)["name"] = id
 
 
 func _search_on_children(from: TreeItem, pattern: String) -> bool:

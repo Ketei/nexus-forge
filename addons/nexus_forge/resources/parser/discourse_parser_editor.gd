@@ -33,15 +33,24 @@ var _next_node_uuid: String = "":
 var _current_node_uuid: String = "":
 	set(uid):
 		_current_node_uuid = uid
+		if _skip_current_id_sync:
+			return
+		
 		if uid.is_empty():
 			_current_id = &""
-		elif _dialog_resource.node_data.has(uid) and _dialog_resource.node_data[uid].has("name"):
-			_current_id = StringName(_dialog_resource.node_data[uid]["name"])
-		else:
-			NFPluginGameHandler._log_msg(
-					"discourse",
-					"Couldn't find ID for node '%s'" % uid,
-					NFPluginGameHandler._LogLevel.ERROR)
+		elif _dialog_resource != null:
+			var uid_exist: bool = _dialog_resource.node_data.has(uid)
+			var has_name: bool = _dialog_resource.node_data[uid].has("name")
+			if uid_exist and has_name:
+				_current_id = StringName(_dialog_resource.node_data[uid]["name"])
+			else:
+				NFPluginGameHandler._log_msg(
+						"discourse",
+						"Couldn't find ID for node '%s'" % uid,
+						NFPluginGameHandler._LogLevel.ERROR)
+
+var _skip_current_id_sync: bool = false
+
 
 ## Loads a dialog and sets the dialog ID to the start of the conversation
 ## unless a valid [param starting_id] is given.[br]
@@ -75,12 +84,14 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 						"discourse",
 						"ID '%s' was not found. Setting to entry" % starting_id,
 						NFPluginGameHandler._LogLevel.WARNING)
+		_conversation_started = false
 		return true
 	else:
 		var res: Resource = load(path)
 		if res == null or res is not EditorDiscourseDialog:
 			_next_node_uuid = ""
 			_dialog_resource = null
+			_conversation_started = false
 			return false
 		var dialog_id: String = res.dialog_id
 		
@@ -109,6 +120,9 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 					"discourse",
 					"Can't set dialog to inexistent ID '%s'." % starting_id,
 					NFPluginGameHandler._LogLevel.ERROR)
+	
+	_conversation_started = false
+	
 	return true
 
 
@@ -189,12 +203,20 @@ func set_state(to: Dictionary) -> bool:
 				"Wrong or missing dialogue started from data: %s. Setting to false." % str(started_value),
 				NFPluginGameHandler._LogLevel.WARNING)
 	
+	_clear_target_travel_stack()
+	_node_travel_stack.assign(new_stack)
+	_conversation_started = conv_started
+	
+	if _dialog_resource == null:
+		_current_id = new_id
+		_next_id = next_id
+		return true
+	
 	# Translate the IDs to UUIDs. Provides bridge with release data.
 	var curr_id_data: Dictionary = _dialog_resource.find_uuid_from_id(new_id)
 	var next_id_data: Dictionary = _dialog_resource.find_uuid_from_id(next_id)
 	
-	_clear_target_travel_stack()
-	
+	_skip_current_id_sync = true
 	# Keep the layers in sync. Set these first as they update the base ones
 	_current_node_uuid = curr_id_data["uuid"]
 	_next_node_uuid = next_id_data["uuid"]
@@ -203,10 +225,7 @@ func set_state(to: Dictionary) -> bool:
 	_current_id = new_id
 	_next_id = next_id
 	
-	# Assign the rest
-	_conversation_started = conv_started
-	_node_travel_stack.assign(new_stack)
-	
+	_skip_current_id_sync = false
 	return true
 
 
@@ -1020,7 +1039,7 @@ func _get_current_dialog_id() -> StringName:
 
 
 func _dialog_resource_set() -> void:
-	return
+	pass
 
 
 func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) -> String:

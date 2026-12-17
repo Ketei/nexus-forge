@@ -170,7 +170,7 @@ func _has_locale(locale_code: String) -> bool:
 	return in_cache
 
 
-func _get_text_data(dialog_id: StringName, node_id: StringName) -> Dictionary:
+func _get_text_data(dialog_id: StringName, node_id: StringName) -> Dictionary[String, Variant]:
 	var data: Dictionary[String, Variant] = {
 		"is_override": false,
 		"text": "[MISSING LOCALIZATION DATA]"}
