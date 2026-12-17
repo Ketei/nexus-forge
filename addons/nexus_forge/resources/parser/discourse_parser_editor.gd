@@ -1090,10 +1090,9 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 				continue
 			
 			functions_processed[reg_result.get_string()] = null
-			
 			parsed.set_format_callable(
 					format_key,
-					_build_callable_for_method(format_key.substr(1)))
+					_build_callable_for_method(format_key))
 		
 		elif token == "$":
 			if variables_processed.has(reg_result.get_string()):
@@ -1103,7 +1102,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 			
 			parsed.set_format_callable(
 					format_key,
-					_build_callable_for_variable(format_key.substr(1)))
+					_build_callable_for_variable(format_key))
 		
 		elif token == "&":
 			if phrases_processed.has(reg_result.get_string()):
@@ -1127,8 +1126,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 				var case_token: String = phrase_case[0]
 				
 				if case_token == "?":
-					var c: Callable = _build_callable_for_random(
-							phrase_case.substr(1))
+					var c: Callable = _build_callable_for_random(phrase_case)
 					parsed.set_format_phrase_callable(
 							format_key,
 							phrase_case,
@@ -1138,13 +1136,13 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 					parsed.set_format_phrase_callable(
 							format_key,
 							phrase_case,
-							_build_callable_for_method(phrase_case.substr(1)))
+							_build_callable_for_method(phrase_case))
 				
 				elif case_token == "$":
 					parsed.set_format_phrase_callable(
 							format_key,
 							phrase_case,
-							_build_callable_for_variable(phrase_case.substr(1)))
+							_build_callable_for_variable(phrase_case))
 	
 	_dialog_resource.parsed_dialog_cache.cache_data(
 		DUUID,
