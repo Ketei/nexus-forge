@@ -13,6 +13,10 @@ extends Resource
 ## the variable {$folder/variable} in the blackboard. And {this} needs to be
 ## passed as override through get_text."[/code]
 
+static var _parser_regex: RegEx
+static var _callable_regex: RegEx
+static var API: NFPhraseAPI
+
 ## The locale code this map is in.
 @export var locale: String = ""
 
@@ -23,26 +27,34 @@ extends Resource
 var _value_keys: Dictionary[StringName, Dictionary] = {}
 
 
+static func _static_init() -> void:
+	_parser_regex = RegEx.new()
+	_parser_regex.compile("\\{[^\\}]+\\}")
+	_callable_regex = RegEx.new()
+	_callable_regex.compile("\\{(!\\s*[a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?\\s*|\\$(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
+	API = NFPhraseAPI.new()
+
+
 ## Returns an array containing all the formattable strings that are contained
 ## between curly braces. Curly braces are removed.
 static func get_valid_formats(phrase_text: String) -> Array[String]:
 	var all_args: Array[String] = []
 	
-	var regex_search: RegEx = RegEx.new()
-	
-	regex_search.compile("\\{[^\\s\\}]+\\}")
-	
-	for regex_match in regex_search.search_all(phrase_text): # $variable
+	var found: Dictionary[String, bool] = {}
+	for regex_match in _parser_regex.search_all(phrase_text): # $variable
 		var text: String = regex_match.get_string().trim_prefix("{").trim_suffix("}")
-		if all_args.has(text):
+		if found.has(text):
 			continue
-		all_args.append(text)
+		found[text] = true
+	
+	if not found.is_empty():
+		all_args.assign(found.keys())
 	
 	return all_args
 
 
 func _build_callable_for_variable(text: String) -> Callable:
-	var clean_text: String = text.trim_prefix("$")
+	var clean_text: String = text.trim_prefix("$").strip_edges()
 	var callable: Callable = Callable(
 			NexusForge.Blackboard.get_variable.bind(
 					clean_text, ""))
@@ -51,10 +63,64 @@ func _build_callable_for_variable(text: String) -> Callable:
 
 
 func _build_callable_for_method(text: String) -> Callable:
-	var parts: PackedStringArray = text.split("|", false, 1)
-	var method: StringName = StringName(parts[0].trim_prefix("!"))
+	var clean_text: String = text.strip_edges()
+	var open_idx: int = clean_text.find("(")
+	var method_raw: String = clean_text
+	var raw_arguments: Array[String] = []
 	
-	var valid_method: bool = NexusForge._phrase_api.has_method(method)
+	if open_idx != -1:
+		method_raw = clean_text.substr(0, open_idx).strip_edges()
+		var depth: int = 1 # Parenthesis tracking
+		var arg_start: int = open_idx + 1 # Where teh arguments begin at
+		var in_quotes: bool = false # Quotations
+		var escaped: bool = false # Dashes
+		var closed_at_end: bool = false # Closing parethesis
+		# I HATE string parsing
+		for i: int in range(open_idx + 1, clean_text.length()):
+			var ch: String = clean_text[i]
+			if escaped:
+				escaped = false
+				continue
+			if ch == "\\":
+				escaped = true
+				continue
+			if ch == "\"":
+				in_quotes = not in_quotes
+			elif not in_quotes:
+				if ch == "(":
+					depth += 1
+				elif ch == ")":
+					depth -= 1
+					if depth == 0:
+						if i != clean_text.length() - 1:
+							break
+						closed_at_end = true
+						var inner_text: String = clean_text.substr(
+								open_idx + 1,
+								i - open_idx - 1).strip_edges()
+						if not inner_text.is_empty():
+							raw_arguments.append(
+									clean_text.substr(
+											arg_start,
+											i - arg_start).strip_edges())
+						break
+				elif ch == "," and depth == 1:
+					raw_arguments.append(
+							clean_text.substr(
+									arg_start,
+									i - arg_start).strip_edges())
+					arg_start = i + 1
+		
+		if not closed_at_end:
+			var msg: String = "Malformed method call '%s': invalid outer parentheses." % clean_text
+			NFPluginGameHandler._log_msg(
+					"discourse",
+					msg,
+					NFPluginGameHandler._LogLevel.ERROR)
+			return _string_return_method.bind("[MALFORMED CALL '%s']" % clean_text)
+	
+	var method: StringName = StringName(method_raw.trim_prefix("!").strip_edges())
+	var valid_method: bool = API.has_method(method)
 	
 	if not valid_method:
 		var msg: String = "Phrase Map '%s' attempted to use a non-existent API method '%s'." % [resource_path, method]
@@ -68,21 +134,19 @@ func _build_callable_for_method(text: String) -> Callable:
 		
 		return _string_return_method.bind("[METHOD '%s' NOT FOUND]" % method)
 	
-	var arguments: PackedStringArray = []
-	if 1 < parts.size():
-		arguments = parts[1].split(",")
-	
 	var final_arguments: Array = []
 	
-	for argument in arguments:
-		if argument.begins_with("$"):
-			final_arguments.append(_build_callable_for_variable(argument.trim_prefix("$")))
-		elif argument.begins_with("!"):
-			final_arguments.append(_build_callable_for_method(argument.trim_prefix("!")))
+	for clean_arg:String in raw_arguments:
+		if clean_arg.begins_with("$"):
+			final_arguments.append(
+					_build_callable_for_variable(clean_arg))
+		elif clean_arg.begins_with("!"):
+			final_arguments.append(
+					_build_callable_for_method(clean_arg))
 		else:
-			final_arguments.append(argument)
+			final_arguments.append(_unquote_arg(clean_arg))
 	
-	var callable: Callable = Callable(NexusForge._phrase_api, method)
+	var callable: Callable = Callable(API, method)
 	
 	if not final_arguments.is_empty():
 		return _build_lazy_wrapper.bind(callable, final_arguments)
@@ -105,7 +169,7 @@ func _build_lazy_wrapper(target_method: Callable, args: Array) -> Variant:
 
 
 func _generate_callables(dialog_id: StringName) -> void:
-	var dialog: String = _phrases[dialog_id]["text"]
+	var dialog: String = _phrases.get(dialog_id, NFDictUtils.EMPTY).get("text", "")
 	
 	if not _value_keys.has(dialog_id):
 		_value_keys[dialog_id] = NFDictUtils.create_typed(TYPE_STRING, TYPE_CALLABLE)
@@ -115,10 +179,7 @@ func _generate_callables(dialog_id: StringName) -> void:
 	
 	var tokens_processed: Dictionary[String, Variant] = {}
 	
-	var phrase_regex: RegEx = RegEx.new()
-	phrase_regex.compile("\\{([\\!\\$][^\\s\\}]+)\\}")
-	
-	for rgx_result in phrase_regex.search_all(dialog):
+	for rgx_result in _callable_regex.search_all(dialog):
 		var format: String = rgx_result.get_string(1)
 		var token: String = format.substr(0, 1)
 		
@@ -132,9 +193,9 @@ func _generate_callables(dialog_id: StringName) -> void:
 				_value_keys[format] = {}
 			
 			_value_keys[dialog_id][format] = _build_callable_for_method(
-					format.substr(1))
+					format)
+		
 		elif token == "$":
-			
 			_value_keys[dialog_id][format] = _build_callable_for_variable(
 					format.substr(1))
 
@@ -454,3 +515,25 @@ func get_text(phrase_key: StringName, override_values: Dictionary[String, String
 	# Turns into
 	# return "Let's see: Inventory 13 / 50"
 	return _phrases[phrase_key]["text"].format(format_dict)
+
+
+func _unquote_arg(arg: String) -> String:
+	if arg.length() < 2:
+		return arg
+	
+	if arg.begins_with("\"") and arg.ends_with("\""):
+		var inner: String = arg.substr(1, arg.length() - 2)
+		var escaped: bool = false
+		for i: int in inner.length():
+			var ch: String = inner[i]
+			if escaped:
+				escaped = false
+				continue
+			if ch == "\\":
+				escaped = true
+				continue
+			if ch == "\"":
+				return arg
+		return inner.replace("\\\"", "\"").replace("\\\\", "\\")
+	
+	return arg

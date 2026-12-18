@@ -455,8 +455,6 @@ var RecipeManager: NFRecipeManager:
 			Recipes = {}
 			Recipes.make_read_only()
 
-var _phrase_api: NFPhraseAPI = NFPhraseAPI.new()
-
 
 ## Gets the path to a ProjecSetting registered by NexusForge by using its ID.
 static func get_setting_path(module: String) -> String:

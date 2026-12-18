@@ -63,7 +63,7 @@ func ready_plugin() -> void:
 	highlighter.match_unused_under_any = true
 	
 	standard_regex = RegEx.new()
-	standard_regex.compile("\\{(\\![a-zA-Z\\_][a-zA-Z0-9\\_]+|(?!\\!)[^\\}]+)\\}")
+	standard_regex.compile("\\{(!\\s*[a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?\\s*|\\$(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
 	
 	files_tree.ready_plugin()
 	language_opt_btn.get_popup().min_size = Vector2i.ZERO

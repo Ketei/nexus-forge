@@ -124,7 +124,7 @@ var _phrase_overrides: Dictionary[String, DiscourseDialog.NFPhraseEntryOverride]
 func _init() -> void:
 	_conversation_cache = NFLRUResourceCache.new()
 	API = DiscourseAPI.new()
-	_parser_regex.compile("\\{(![a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?|[?&$](?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
+	_parser_regex.compile("\\{(!\\s*[a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?\\s*|[?&$](?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
 
 
 # Reads the exported JSON map from the .pck to build relationships between 
@@ -245,7 +245,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 		elif token == "&":
 			if phrases_processed.has(rgx_result.get_string()):
 				continue
-			var phrase_key: String = slice.substr(1)
+			var phrase_key: String = slice.substr(1).strip_edges()
 			var resource_id: StringName = _resource_id
 			phrases_processed[rgx_result.get_string()] = null
 			

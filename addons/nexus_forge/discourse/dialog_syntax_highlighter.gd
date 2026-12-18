@@ -20,7 +20,7 @@ var match_unused_under_any: bool = false
 
 static func _static_init() -> void:
 	_regex_engine = RegEx.new()
-	_regex_engine.compile("\\{(![a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?|[?&$](?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
+	_regex_engine.compile("\\{(!\\s*[a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?\\s*|[?&$](?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
 	_token_colors = {
 			"!": Color("57b3fa"), # Methods
 			"$": Color("41ffb1"), # Variables
