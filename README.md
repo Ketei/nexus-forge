@@ -91,7 +91,7 @@ Features that are planned to be implemented in the future:
 
 
 ### Beta & Beyond
-- [ ] **On Release:** Publish on Godot's Asset Library/Asset Store
+- [x] **On Release:** Publish on Godot's Asset Library/Asset Store
 - [x] **Core:** UndoRedo for all modules
   - [x] Discourse (Dialogs)
   - [x] Blackboard (Variables)
