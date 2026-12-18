@@ -349,7 +349,7 @@ func _build_callable_for_method(text: String) -> Callable:
 			if escaped:
 				escaped = false
 				continue
-			if ch == "\\" and in_quotes:
+			if ch == "\\":
 				escaped = true
 				continue
 			if ch == "\"":
