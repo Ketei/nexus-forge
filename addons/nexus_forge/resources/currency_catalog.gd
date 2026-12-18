@@ -89,18 +89,13 @@ func get_currency_data(currency_id: StringName, data_key: String) -> Variant:
 
 
 ## Returns a copy of the [param currency_id] custom data.
-func get_currency_custom_data(currency_id: StringName) -> Dictionary[StringName, Variant]:
-	var curr_ent: Variant = _currencies.get(currency_id)
-	if typeof(curr_ent) != TYPE_DICTIONARY:
-		return {}
-	
-	var curr_dat: Variant = curr_ent.get("custom_data")
-	if typeof(curr_dat) != TYPE_DICTIONARY:
-		return {}
-	
-	var data: Dictionary[StringName, Variant] = {}
-	data.assign(curr_dat)
-	return data.duplicate(true)
+func get_currency_custom_data(currency_id: StringName) -> Dictionary[String, Variant]:
+	var curr_dict: Dictionary = _currencies.get(currency_id, NFDictUtils.EMPTY)
+	var c_data: Dictionary = curr_dict.get("custom_data", NFDictUtils.EMPTY)
+	var data: Dictionary[String, Variant] = {}
+	if not c_data.is_empty():
+		data.assign(c_data.duplicate(true))
+	return data
 
 
 ## Returns the keys of the custom data that [param currency_id] has.
