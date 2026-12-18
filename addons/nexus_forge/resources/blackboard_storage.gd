@@ -169,12 +169,11 @@ func set_variable(variable_path: String, value: Variant) -> bool:
 		var variable_id: String = parts["variable"]
 		var value_exists: bool = folder.has(variable_id)
 		var current_value: Variant = folder.get(variable_id)
-		var different_values: bool = current_value != value
 		
 		folder[variable_id] = value
 		
 		variable_set.emit(parts["path"])
-		if not value_exists or different_values:
+		if not value_exists or not _values_are_equal(current_value, value):
 			variable_changed.emit(parts["path"], value)
 	return true
 
@@ -252,7 +251,7 @@ func reset_variable(variable_path: String) -> bool:
 	
 	if base_value == null:
 		variable_erased.emit(path)
-	elif base_value != active_value:
+	elif not _values_are_equal(base_value, active_value):
 		variable_changed.emit(path, base_value)
 	
 	return true
@@ -344,3 +343,13 @@ func _matches_base(path: String, var_id: String, what: Variant) -> bool:
 			_variables[path].has(var_id) and\
 			typeof(_variables[path][var_id]) == what_type and\
 			_variables[path][var_id] == what
+
+
+func _values_are_equal(a: Variant, b: Variant) -> bool:
+	if is_same(a, b):
+		return true
+	elif (a is int or a is float) and (b is int or b is float):
+		return a == b
+	else:
+		return false
+	

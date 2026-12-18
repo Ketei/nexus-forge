@@ -547,9 +547,9 @@ func get_recipe_items() -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	
 	for item in get_root().get_children():
-		var data: Dictionary[StringName, Variant] = {}
+		var data: Dictionary[String, Variant] = {}
 		for data_child in item.get_children():
-			data[data_child.get_text(0)] = get_data_cell_data_stringname(data_child)
+			data[data_child.get_text(0)] = get_data_cell_data(data_child)
 		items.append({
 				"item_id": StringName(item.get_text(0)),
 				"amount": int(item.get_range(1)),

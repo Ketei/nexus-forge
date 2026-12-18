@@ -75,7 +75,7 @@ func get_trait_description(trait_id: StringName) -> String:
 
 ## Sets the data with key [param data_key] to [param data] of the trait
 ## [param trait_id]. The trait must exist in a [NFTraitBlock].
-func set_trait_data(trait_id: StringName, data_key: StringName, data: Variant) -> void:
+func set_trait_data(trait_id: StringName, data_key: String, data: Variant) -> void:
 	if not _trait_entries.has(trait_id):
 		return
 	
@@ -87,7 +87,7 @@ func set_trait_data(trait_id: StringName, data_key: StringName, data: Variant) -
 
 ## Returns the data from the trait [param trait_id] with key [param data_key].[br]
 ## Returns [code]null[/code] if either the trait or the data don't exist.
-func get_trait_data(trait_id: StringName, data_key: StringName) -> Variant:
+func get_trait_data(trait_id: StringName, data_key: String) -> Variant:
 	if _trait_entries.has(trait_id) and _trait_entries[trait_id].custom_data.has(data_key):
 		return _trait_entries[trait_id].custom_data[data_key]
 	return null

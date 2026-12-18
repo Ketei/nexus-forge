@@ -93,7 +93,7 @@ func get_currency_name(currency_id: StringName) -> String:
 ## Sets the value of the custom data with key param data_key to [param data]
 ## on the given [param currency_id]. If param data is [code]null[/code] the
 ## entry will be erased instead.
-func set_currency_data(currency_id: StringName, data_key: StringName, data: Variant) -> void:
+func set_currency_data(currency_id: StringName, data_key: String, data: Variant) -> void:
 	if not _currencies.has(currency_id):
 		return
 	
@@ -105,7 +105,7 @@ func set_currency_data(currency_id: StringName, data_key: StringName, data: Vari
 
 ## Returns the value of [param data_key] of the custom data of
 ## [param currency_id].
-func get_currency_data(currency_id: StringName, data_key: StringName) -> Variant:
+func get_currency_data(currency_id: StringName, data_key: String) -> Variant:
 	if _currencies.has(currency_id) and _currencies[currency_id].custom_data.has(data_key):
 		return _currencies[currency_id].custom_data[data_key]
 	return null

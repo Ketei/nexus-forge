@@ -124,7 +124,7 @@ var _phrase_overrides: Dictionary[String, DiscourseDialog.NFPhraseEntryOverride]
 func _init() -> void:
 	_conversation_cache = NFLRUResourceCache.new()
 	API = DiscourseAPI.new()
-	_parser_regex.compile("\\{(\\![a-zA-Z\\_][a-zA-Z0-9\\_]*(?:\\|[^\\}]+)?|(?:[\\?\\&\\$][^\\}]+))\\}")
+	_parser_regex.compile("\\{(![a-zA-Z_][a-zA-Z0-9_]*(?<parens>\\((?:[^()\"]+|\"(?:\\\\.|[^\"\\\\])*\"|(?&parens))*\\))?(?:\\s*\\|(?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)?|[?&$](?:[^}\"]|\"(?:\\\\.|[^\"\\\\])*\")+)\\}")
 
 
 # Reads the exported JSON map from the .pck to build relationships between 
@@ -220,12 +220,9 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 				continue
 			
 			random_processed[rgx_result.get_string()] = null
-			var options: Array[String] = []
-			options.assign(slice.substr(1).split("|", false))
+			var c: Callable = _build_callable_for_random(slice)
 			
-			parsed.set_format_callable(
-					slice,
-					options.pick_random)
+			parsed.set_format_callable(slice, c)
 		
 		elif token == "!":
 			if functions_processed.has(rgx_result.get_string()):
@@ -234,7 +231,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 			
 			parsed.set_format_callable(
 					rgx_result.get_string(1),
-					_build_callable_for_method(slice.substr(1)))
+					_build_callable_for_method(slice))
 		
 		elif token == "$":
 			if variables_processed.has(rgx_result.get_string()):
@@ -243,7 +240,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 			
 			parsed.set_format_callable(
 				rgx_result.get_string(1),
-				_build_callable_for_variable(slice.substr(1)))
+				_build_callable_for_variable(slice))
 		
 		elif token == "&":
 			if phrases_processed.has(rgx_result.get_string()):
@@ -267,24 +264,23 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 				var phrase_token: String = phrase_item[0]
 				
 				if phrase_token == "?":
-					var items: Array[String] = []
-					items.assign(phrase_item.substr(1).split("|", false))
+					var c: Callable = _build_callable_for_random(phrase_item)
 					parsed.set_format_phrase_callable(
 							slice,
 							phrase_item,
-							items.pick_random)
+							c)
 				
 				elif phrase_token == "!":
 					parsed.set_format_phrase_callable(
 							slice,
 							phrase_item,
-							_build_callable_for_method(phrase_item.substr(1)))
+							_build_callable_for_method(phrase_item))
 				
 				elif phrase_token == "$":
 					parsed.set_format_phrase_callable(
 							slice,
 							phrase_item,
-							_build_callable_for_variable(phrase_item.substr(1)))
+							_build_callable_for_variable(phrase_item))
 	
 	_dialog_resource.parsed_dialog_cache.cache_data(
 		DUUID,
@@ -293,8 +289,40 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 	return parsed.get_dialog()
 
 
+func _build_callable_for_random(random_string: String) -> Callable:
+	var clean_string: String = random_string.trim_prefix("?").strip_edges()
+	var slices: PackedStringArray = _split_top_level_pipes(clean_string)
+	var items: Array[Callable] = []
+	
+	# "Hello|!method(a,b,c)|$foo/bar"
+	for slice:String in slices:
+		var clean_slice: String = slice.strip_edges()
+		if clean_slice.begins_with("!"):
+			var m_call: Callable = _build_callable_for_method(clean_slice)
+			items.append(m_call)
+		elif clean_slice.begins_with("$"):
+			var v_call: Callable = _build_callable_for_variable(clean_slice)
+			items.append(v_call)
+		else:
+			var s_call: Callable = _string_return_method.bind(
+					_unquote_arg(clean_slice))
+			items.append(s_call)
+	
+	return _build_random_lazy_wrapper.bind(items)
+
+
+func _build_random_lazy_wrapper(items: Array[Callable]) -> String:
+	if items.is_empty():
+		return ""
+	
+	var pickd: Callable = items.pick_random()
+	var data: Variant = pickd.call()
+	var text: String = str(data)
+	return text
+
+
 func _build_callable_for_variable(text: String) -> Callable:
-	var clean_text: String = text.trim_prefix("$")
+	var clean_text: String = text.trim_prefix("$").strip_edges()
 	var callable: Callable = Callable(
 			NexusForge.Blackboard.get_variable.bind(
 					clean_text, "[VARIABLE '%s' NOT FOUND]" % clean_text))
@@ -303,35 +331,85 @@ func _build_callable_for_variable(text: String) -> Callable:
 
 
 func _build_callable_for_method(text: String) -> Callable:
-	var parts: PackedStringArray = text.split("|", false, 1)
-	var method: StringName = StringName(parts[0].trim_prefix("!"))
-	var valid_method: bool = API.has_method(method)
+	var clean_text: String = text.strip_edges()
+	var open_idx: int = clean_text.find("(")
+	var method_raw: String = clean_text
+	var raw_arguments: Array[String] = []
 	
-	if not valid_method:
-		var msg: String = "Attempted to use a non-existent API method '%s' on a dialogue." % method
-		if OS.is_debug_build():
-			assert(false, msg)
-		else:
+	if open_idx != -1:
+		method_raw = clean_text.substr(0, open_idx).strip_edges()
+		var depth: int = 1 # Parenthesis tracking
+		var arg_start: int = open_idx + 1 # Where teh arguments begin at
+		var in_quotes: bool = false # Quotations
+		var escaped: bool = false # Dashes
+		var closed_at_end: bool = false # Closing parethesis
+		# I HATE string parsing
+		for i: int in range(open_idx + 1, clean_text.length()):
+			var ch: String = clean_text[i]
+			if escaped:
+				escaped = false
+				continue
+			if ch == "\\":
+				escaped = true
+				continue
+			if ch == "\"":
+				in_quotes = not in_quotes
+			elif not in_quotes:
+				if ch == "(":
+					depth += 1
+				elif ch == ")":
+					depth -= 1
+					if depth == 0:
+						if i != clean_text.length() - 1:
+							break
+						closed_at_end = true
+						var inner_text: String = clean_text.substr(
+								open_idx + 1,
+								i - open_idx - 1).strip_edges()
+						if not inner_text.is_empty():
+							raw_arguments.append(
+									clean_text.substr(
+											arg_start,
+											i - arg_start).strip_edges())
+						break
+				elif ch == "," and depth == 1:
+					raw_arguments.append(
+							clean_text.substr(
+									arg_start,
+									i - arg_start).strip_edges())
+					arg_start = i + 1
+		
+		if not closed_at_end:
+			var msg: String = "Malformed method call '%s': invalid outer parentheses." % clean_text
 			NFPluginGameHandler._log_msg(
 					"discourse",
 					msg,
 					NFPluginGameHandler._LogLevel.ERROR)
+			return _string_return_method.bind("[MALFORMED CALL '%s']" % clean_text)
+	
+	var method: StringName = StringName(method_raw.trim_prefix("!"))
+	var valid_method: bool = API.has_method(method)
+	
+	if not valid_method:
+		var msg: String = "Attempted to use a non-existent API method '%s' on a dialogue." % method
+		NFPluginGameHandler._log_msg(
+				"discourse",
+				msg,
+				NFPluginGameHandler._LogLevel.ERROR)
 		
 		return _string_return_method.bind("[METHOD '%s' NOT FOUND]" % method)
 	
-	var arguments: PackedStringArray = []
-	if 1 < parts.size():
-		arguments = parts[1].split(",")
-	
 	var final_arguments: Array = []
 	
-	for argument in arguments:
-		if argument.begins_with("$"):
-			final_arguments.append(_build_callable_for_variable(argument.trim_prefix("$")))
-		elif argument.begins_with("!"):
-			final_arguments.append(_build_callable_for_method(argument.trim_prefix("!")))
+	for clean_arg: String in raw_arguments:
+		if clean_arg.begins_with("$"):
+			final_arguments.append(
+					_build_callable_for_variable(clean_arg))
+		elif clean_arg.begins_with("!"):
+			final_arguments.append(
+					_build_callable_for_method(clean_arg))
 		else:
-			final_arguments.append(argument)
+			final_arguments.append(_unquote_arg(clean_arg))
 	
 	var callable: Callable = Callable(API, method)
 	
@@ -343,7 +421,7 @@ func _build_callable_for_method(text: String) -> Callable:
 
 func _build_lazy_wrapper(target_method: Callable, args: Array) -> Variant:
 	var resolved_args: Array = []
-	for arg in args:
+	for arg:Variant in args:
 		if arg is Callable:
 			resolved_args.append(arg.call())
 		else:
@@ -380,9 +458,11 @@ func _can_compare(a, b, operator: int) -> bool:
 		TYPE_INT, TYPE_FLOAT:
 			return type_b == TYPE_INT or type_b == TYPE_FLOAT
 		TYPE_STRING, TYPE_STRING_NAME:
-			return type_b == TYPE_STRING or type_b == TYPE_STRING_NAME
+			var is_equality: bool = operator == OP_EQUAL or operator == OP_NOT_EQUAL
+			return is_equality and (type_b == TYPE_STRING or type_b == TYPE_STRING_NAME)
 		_:
 			return false
+
 
 #region Override
 # Returns a dictionary with the "current" dialog it emmited and the
@@ -453,7 +533,7 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 				
 				if text_source_node.is_empty():
 					var text_data: Dictionary[String, Variant] = _dialog_resource._get_text_data(dialog_id, current_node)
-					var dialogue_data: Dictionary = {
+					var dialogue_data: Dictionary[String, Variant] = {
 						"text": _parse_dialog(
 								String(current_node),
 								text_data["text"],
@@ -609,7 +689,7 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 				
 				process_next = next_target
 			NodeTypes.EVENT:
-				var path: String = node_data.get("variable_path", "")
+				var path: String = node_data.get("variable_path", "").strip_edges().simplify_path()
 				var val: StringName = node_data.get("value", &"")
 				var call_node: StringName = node_data.get("callable", &"")
 				var sign_node: StringName = node_data.get("signal", &"")
@@ -662,7 +742,8 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 				if not match_node.is_empty():
 					var match_data: Variant = _get_data(match_node)
 					for case:Dictionary in node_data.get("cases", NFArrayUtils.EMPTY):
-						if case.get("value") == match_data:
+						var case_val: Variant = case.get("value")
+						if _can_compare(case_val, match_data, OP_EQUAL) and case_val == match_data:
 							match_result = case.get("next_node", &"")
 							break
 				
@@ -762,7 +843,8 @@ func _get_data(node_id: StringName, fallback = null, _remaining_travels: int = 2
 		NodeTypes.VALUE:
 			return data.get("value", fallback)
 		NodeTypes.RANDOM_VALUE:
-			match data["random_type"]:
+			var type: int = data.get("random_type", -1)
+			match type:
 				TYPE_INT:
 					var min_value: int = data.get("min_value", 0)
 					var max_value: int = data.get("max_value", 100)
@@ -894,19 +976,21 @@ func _get_data(node_id: StringName, fallback = null, _remaining_travels: int = 2
 			if not sign_node.is_empty():
 				var signal_data: Dictionary = _dialog_resource.node_logic.get(sign_node, E)
 				var signal_str: StringName = signal_data.get("signal", &"")
-				var signal_args: Array = []
-				
-				for argument_key in signal_data.get("arguments", NFArrayUtils.EMPTY):
-					if argument_key.is_empty():
-						continue
-					var arg_data: Variant = _get_data(argument_key, null, _remaining_travels - 1)
-					signal_args.append(arg_data)
-				
-				var sign_call: Signal = Signal(
-						API,
-						signal_str)
-				
-				sign_call.emit.callv(signal_args)
+					
+				if API.has_signal(signal_str):
+					var signal_args: Array = []
+					
+					for argument_key in signal_data.get("arguments", NFArrayUtils.EMPTY):
+						if argument_key.is_empty():
+							continue
+						var arg_data: Variant = _get_data(argument_key, null, _remaining_travels - 1)
+						signal_args.append(arg_data)
+					
+					var sign_call: Signal = Signal(
+							API,
+							signal_str)
+					
+					sign_call.emit.callv(signal_args)
 			
 			if data_source.is_empty():
 				return fallback
@@ -957,7 +1041,7 @@ func _get_data(node_id: StringName, fallback = null, _remaining_travels: int = 2
 				var node_false: StringName = data.get("false_value", &"")
 				return _get_data(node_false, fallback, _remaining_travels - 1)
 		NodeTypes.RESOURCE:
-			return data.get("resource_path", "")
+			return data.get("resource_path", fallback)
 		_:
 			return fallback
 
@@ -993,8 +1077,11 @@ func _load_locale_into(dialog: DiscourseDialog, locale_code: String, force_reloa
 	var fallback_mode: int = ProjectSettings.get_setting(
 			NFPluginGameHandler.get_setting_path("discourse_fallback_mode"),
 			2)
+	
 	var lang_fallback: String = ProjectSettings.get_setting(
 			"internationalization/locale/fallback")
+	if lang_fallback.is_empty():
+		lang_fallback = "en"
 	
 	if fallback_mode == 0 or (0 < fallback_mode and locale_code == lang_fallback):
 		var lang_data: DiscourseDialogLocale = _get_dialog_locale(
@@ -1045,6 +1132,7 @@ func _load_locale_into(dialog: DiscourseDialog, locale_code: String, force_reloa
 
 
 func _get_dialog_locale(dialog_id: String, lang_code: String) -> DiscourseDialogLocale:
+	var strn_name_id: StringName = StringName(dialog_id)
 	var dialog_id_override: Variant = _locale_overrides.get(dialog_id, {}).get(lang_code)
 	if typeof(dialog_id_override) == TYPE_STRING:
 		var modded_path: String = dialog_id_override
@@ -1055,10 +1143,10 @@ func _get_dialog_locale(dialog_id: String, lang_code: String) -> DiscourseDialog
 				locale_data.locale = lang_code
 			return locale_data
 	
-	if not _id_to_data.has(dialog_id):
+	if not _id_to_data.has(strn_name_id):
 		return null
 	
-	var locale_path: String = _get_base_locale_path(dialog_id, lang_code)
+	var locale_path: String = _get_base_locale_path(strn_name_id, lang_code)
 	
 	if FileAccess.file_exists(locale_path):
 		var locale_data: DiscourseDialogLocale = DiscourseDialogLocale.new_from_json(
@@ -1075,7 +1163,8 @@ func _dialog_resource_set() -> void:
 	if _dialog_resource == null:
 		return
 	
-	if _id_to_data.has(_resource_id) and not _dialog_resource._has_locale(locale):
+	var has_dialog: bool = _id_to_data.has(_resource_id) or _locale_overrides.has(String(_resource_id))
+	if has_dialog and not _dialog_resource._has_locale(locale):
 		_load_locale_into(_dialog_resource, locale)
 	
 	_dialog_resource._set_locale(locale)
@@ -1096,14 +1185,15 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 	_clear_target_travel_stack()
 	
 	var target_path: String = _logic_overrides.get(path, path)
+	var dialog_id: StringName = _path_to_id.get(path, _path_to_id.get(target_path, &""))
+	var dialog_str: String = String(dialog_id)
 	
 	if _conversation_cache.is_in_cache(target_path):
-		var dialog_id: StringName = _path_to_id.get(path, &"")
 		var data: DiscourseDialog = _conversation_cache.get_resource(target_path)
 		var locale_data: DiscourseDialogLocale = data._get_locale(locale)
 		
 		var base_path: String = _get_base_locale_path(dialog_id, locale)
-		var eff_path: String = _locale_overrides.get(dialog_id, NFDictUtils.EMPTY).get(locale, base_path)
+		var eff_path: String = _locale_overrides.get(dialog_str, NFDictUtils.EMPTY).get(locale, base_path)
 		
 		var current_json: String = locale_data.json_file if locale_data != null else ""
 		var reload_locale: bool = false
@@ -1124,31 +1214,34 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 			# Only reload if a valid file exists AND it differs from what is in memory
 			reload_locale = eff_exists and (current_json != eff_path)
 		
+		var d_o: RefCounted = _dialog_edits.get(dialog_str)
+		var p_o: RefCounted = _phrase_overrides.get(dialog_str)
+		
+		if data._dialog_overrides != d_o:
+			data._dialog_overrides = d_o
+		if data._phrase_overrides != p_o:
+			data._phrase_overrides = p_o
+		
+		var has_dialog: bool = _id_to_data.has(dialog_id) or\
+				_locale_overrides.has(dialog_str)
+		
+		if reload_locale and has_dialog:
+			_load_locale_into(data, locale, true, dialog_str)
+		
 		_resource_id = dialog_id
 		_dialog_resource = data
-		
-		var d_o: RefCounted = _dialog_edits.get(dialog_id)
-		var p_o: RefCounted = _phrase_overrides.get(dialog_id)
-		
-		if _dialog_resource._dialog_overrides != d_o:
-			_dialog_resource._dialog_overrides = d_o
-		if _dialog_resource._phrase_overrides != p_o:
-			_dialog_resource._phrase_overrides = p_o
-		
-		if reload_locale and _id_to_data.has(dialog_id):
-			_load_locale_into(_dialog_resource, locale, true)
 	else:
 		var res: Variant = load(target_path)
-		var id: String = _path_to_id.get(path, "")
 		
 		if res == null or res is not DiscourseDialog:
 			_next_id = &""
-			_resource_id = ""
+			_resource_id = &""
 			_dialog_resource = null
+			_conversation_started = false
 			return false
 		
-		var d_o: RefCounted = _dialog_edits.get(id)
-		var p_o: RefCounted = _phrase_overrides.get(id)
+		var d_o: RefCounted = _dialog_edits.get(dialog_str)
+		var p_o: RefCounted = _phrase_overrides.get(dialog_str)
 		
 		if res._dialog_overrides != d_o:
 			res._dialog_overrides = d_o
@@ -1156,13 +1249,15 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 			res._phrase_overrides = p_o
 		
 		_conversation_cache.cache_resource(res)
-		_resource_id = id
+		_resource_id = dialog_id
 		_dialog_resource = res
 		
 	if _dialog_resource.node_logic.has(starting_id):
 		_next_id = starting_id
 	else:
 		_next_id = _dialog_resource.entry_node
+	
+	_conversation_started = false
 	
 	return true
 
@@ -1182,8 +1277,15 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 func register_dialog(dialog_id: StringName, resource_path: String, localization_json_filename: String, localization_folder: String = "") -> bool:
 	localization_folder = localization_folder.strip_edges().simplify_path()
 	localization_json_filename = localization_json_filename.strip_edges().get_file()
+	resource_path = resource_path.strip_edges().simplify_path()
 	
-	if _id_to_data.has(dialog_id):
+	if dialog_id.is_empty():
+		NFPluginGameHandler._log_msg(
+				"discourse",
+				"Tried to register dialogue '%s' with an empty ID. Aborting" % resource_path,
+				NFPluginGameHandler._LogLevel.ERROR)
+		return false
+	elif _id_to_data.has(dialog_id):
 		NFPluginGameHandler._log_msg(
 				"discourse",
 				"Tried to register dialogue '%s' with ID '%s' but the ID is already taken. Aborting" % [resource_path, dialog_id],
@@ -1195,13 +1297,13 @@ func register_dialog(dialog_id: StringName, resource_path: String, localization_
 				"Tried to register dialogue '%s' but the resource is already registered with ID '%s'. Aborting" % [resource_path, _path_to_id[resource_path]],
 				NFPluginGameHandler._LogLevel.ERROR)
 		return false
-	elif not FileAccess.file_exists(resource_path):
+	elif not ResourceLoader.exists(resource_path):
 		NFPluginGameHandler._log_msg(
 				"discourse",
 				"Tried to register dialogue but resource '%s' doesn't exist. Aborting" % resource_path,
 				NFPluginGameHandler._LogLevel.ERROR)
 		return false
-	elif localization_json_filename.get_extension() != "json":
+	elif localization_json_filename.get_extension().to_lower() != "json":
 		NFPluginGameHandler._log_msg(
 				"discourse",
 				"Tried to register dialogue but '%s' is not a valid JSON file name. Aborting" % localization_json_filename,
@@ -1238,8 +1340,8 @@ func register_dialog(dialog_id: StringName, resource_path: String, localization_
 func unregister_dialog(dialog_id: StringName, path: String = "") -> bool:
 	if not _id_to_data.has(dialog_id):
 		return true
-	path = path.simplify_path()
 	
+	path = path.strip_edges().simplify_path()
 	var resource_filepath: String = _id_to_data[dialog_id]["data_path"]
 	if not path.is_empty() and resource_filepath != path:
 		return false
@@ -1263,7 +1365,7 @@ func is_resource_id_registered(id: StringName) -> bool:
 ## Returns the ID of the registered resource at [param path] or an empty
 ## [code]&""[/code] if not found.
 func get_resource_id(path: String) -> StringName:
-	return _path_to_id.get(path.simplify_path(), &"")
+	return _path_to_id.get(path.strip_edges().simplify_path(), &"")
 
 
 ## Returns the path to the resource registered with the [param id] or
@@ -1283,7 +1385,8 @@ func get_resource_path_of_resource_id(id: StringName) -> String:
 func prepare_dialog(path: String) -> bool:
 	path = path.simplify_path()
 	var target_path: String = _logic_overrides.get(path, path)
-	var dialog_id: StringName = _path_to_id.get(path, &"")
+	var dialog_id: StringName = _path_to_id.get(path, _path_to_id.get(target_path, &""))
+	var dialog_str: String = String(dialog_id)
 	
 	if not _conversation_cache.is_in_cache(target_path):
 		var res: Variant = load(target_path)
@@ -1291,16 +1394,18 @@ func prepare_dialog(path: String) -> bool:
 		if res == null or res is not DiscourseDialog:
 			return false
 		
-		var d_o: RefCounted = _dialog_edits.get(dialog_id)
-		var p_o: RefCounted = _phrase_overrides.get(dialog_id)
+		var d_o: RefCounted = _dialog_edits.get(dialog_str)
+		var p_o: RefCounted = _phrase_overrides.get(dialog_str)
 		
 		if res._dialog_overrides != d_o:
 			res._dialog_overrides = d_o
 		if res._phrase_overrides != p_o:
 			res._phrase_overrides = p_o
 		
-		if not res._has_locale(locale) and _id_to_data.has(dialog_id):
-			_load_locale_into(res, locale, false, dialog_id)
+		var has_dialog: bool = _id_to_data.has(dialog_id) or\
+				_locale_overrides.has(dialog_str)
+		if not res._has_locale(locale) and has_dialog:
+			_load_locale_into(res, locale, false, dialog_str)
 			
 		_conversation_cache.cache_resource(res)
 		return true
@@ -1308,8 +1413,16 @@ func prepare_dialog(path: String) -> bool:
 	var data: DiscourseDialog = _conversation_cache.get_resource(target_path)
 	var locale_data: DiscourseDialogLocale = data._get_locale(locale)
 	
+	var d_o: RefCounted = _dialog_edits.get(dialog_str)
+	var p_o: RefCounted = _phrase_overrides.get(dialog_str)
+	
+	if data._dialog_overrides != d_o:
+		data._dialog_overrides = d_o
+	if data._phrase_overrides != p_o:
+		data._phrase_overrides = p_o
+	
 	var base_path: String = _get_base_locale_path(dialog_id, locale)
-	var eff_path: String = _locale_overrides.get(dialog_id, NFDictUtils.EMPTY).get(locale, base_path)
+	var eff_path: String = _locale_overrides.get(dialog_str, NFDictUtils.EMPTY).get(locale, base_path)
 	
 	var current_json: String = locale_data.json_file if locale_data != null else ""
 	var reload_locale: bool = false
@@ -1330,8 +1443,10 @@ func prepare_dialog(path: String) -> bool:
 		# Only reload if a valid file exists AND it differs from what is in memory
 		reload_locale = eff_exists and (current_json != eff_path)
 	
-	if reload_locale and _id_to_data.has(dialog_id):
-		_load_locale_into(data, locale, true, dialog_id)
+	var has_dialog: bool = _id_to_data.has(dialog_id) or\
+				_locale_overrides.has(dialog_str)
+	if has_dialog and (locale_data == null or reload_locale):
+		_load_locale_into(data, locale, true, dialog_str)
 	
 	return true
 
@@ -1925,10 +2040,7 @@ func clear_phrase_format_case_default(locale_code: String, dialog_id: String, ph
 
 
 func _get_dialog_id(path: String) -> StringName:
-	var key: StringName = StringName(path)
-	if _path_to_id.has(key):
-		return _path_to_id[key]
-	return &""
+	return _path_to_id.get(path, &"")
 
 
 func _get_current_dialog_id() -> StringName:
@@ -1938,7 +2050,7 @@ func _get_current_dialog_id() -> StringName:
 
 
 func _path_has_id(path: String) -> bool:
-	return _path_to_id.has(StringName(path))
+	return _path_to_id.has(path)
 
 
 # Clears the whole cache. Used on exit to prevent leaked resources
@@ -1984,7 +2096,7 @@ func _get_base_locale_path(dialog_id: StringName, target_locale: String) -> Stri
 	if m_file.is_empty():
 		return ""
 		
-	if dialog_data.has("localization_folder"):
+	if dialog_data.has("localization_folder") and typeof(dialog_data["localization_folder"]) == TYPE_STRING:
 		# Mod Structure: folder / locale / filename
 		var m_folder: String = dialog_data["localization_folder"]
 		return m_folder.path_join(target_locale).path_join(m_file)
@@ -1996,3 +2108,57 @@ func _get_base_locale_path(dialog_id: StringName, target_locale: String) -> Stri
 	var hash_slice: String = m_file.substr(0, 2)
 	
 	return default_loc.path_join(target_locale).path_join(hash_slice).path_join(m_file)
+
+
+func _unquote_arg(arg: String) -> String:
+	if arg.length() < 2:
+		return arg
+	
+	if arg.begins_with("\"") and arg.ends_with("\""):
+		var inner: String = arg.substr(1, arg.length() - 2)
+		var escaped: bool = false
+		for i: int in inner.length():
+			var ch: String = inner[i]
+			if escaped:
+				escaped = false
+				continue
+			if ch == "\\":
+				escaped = true
+				continue
+			if ch == "\"":
+				return arg
+		return inner.replace("\\\"", "\"").replace("\\\\", "\\")
+	
+	return arg
+
+
+func _split_top_level_pipes(text: String) -> PackedStringArray:
+	var result: PackedStringArray = []
+	var depth: int = 0
+	var in_quotes: bool = false
+	var escaped: bool = false
+	var start: int = 0
+	
+	for i: int in text.length():
+		var ch: String = text[i]
+		if escaped:
+			escaped = false
+			continue
+		if ch == "\\":
+			escaped = true
+			continue
+		if ch == "\"":
+			in_quotes = not in_quotes
+		elif not in_quotes:
+			if ch == "(":
+				depth += 1
+			elif ch == ")":
+				depth = maxi(0, depth - 1)
+			elif ch == "|" and depth == 0:
+				var segment: String = text.substr(start, i - start).strip_edges()
+				result.append(segment.replace("\\|", "|"))
+				start = i + 1
+	
+	var last_segment: String = text.substr(start).strip_edges()
+	result.append(last_segment.replace("\\|", "|"))
+	return result

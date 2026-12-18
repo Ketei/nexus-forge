@@ -41,6 +41,113 @@ const MAX_LINES: int = 3
 const EXTRA_Y_PADDING: int = 8
 # --------------------
 const UNDO_MAX_STEPS: int = 50
+# ---------------------
+const DATA_COLOR: Color = Color(0.557, 0.937, 0.592)
+const DIALOG_COLOR: Color = Color(0.553, 0.647, 0.953)
+const SETTINGS_COLOR: Color = Color(0.99, 0.808, 0.495)
+const RESOURCE_COLOR: Color = Color(0.988, 0.498, 0.498)
+
+# Info of the default nodes.
+# "name" is the default name they'll use when spawning.
+# "color" is the color they'll have on the node tree.
+const NODE_INFO: Dictionary[int, Dictionary] = {
+	NFDialogParser.NodeTypes.ENTRY: {
+		"name": "Entry",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.DIALOG: {
+		"name": "Dialog",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.CHOICES: {
+		"name": "Choice",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.BRANCH: {
+		"name": "Branch",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.COMPARATION: {
+		"name": "Comparison",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.EVENT: {
+		"name": "Event",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.MATCH: {
+		"name": "Match",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.PAUSE: {
+		"name": "Pause",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.RANDOM: {
+		"name": "Random",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.SHORTCUT_IN: {
+		"name": "FlowIn",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.SHORTCUT_OUT: {
+		"name": "FlowOut",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.DIALOG_END: {
+		"name": "End",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.DIALOG_MERGE: {
+		"name": "Merge",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.LOCALIZED_TEXT: {
+		"name": "Localized",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.COMMENT: {
+		"name": "Comment",
+		"color": Color.WHITE},
+	NFDialogParser.NodeTypes.TRAVEL_TO: {
+		"name": "TravelTo",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.TRAVEL_TARGET: {
+		"name": "Waypoint",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.TRAVEL_BACK: {
+		"name": "TravelBack",
+		"color": DIALOG_COLOR},
+	NFDialogParser.NodeTypes.CONDITION_SELECT: {
+		"name": "ConditionSelect",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.TYPE_GUARD: {
+		"name": "TypeGuard",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.VALUE: {
+		"name": "Value",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.SIGNAL: {
+		"name": "Signal",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.CALLABLE: {
+		"name": "Callable",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.CALLABLE_RETURN: {
+		"name": "CallableReturn",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.VARIABLE_GET: {
+		"name": "Variable",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.RANDOM_VALUE: {
+		"name": "RandomValue",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.DATA_EVENT: {
+		"name": "EventData",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.METADATA: {
+		"name": "Metadata",
+		"color": DATA_COLOR},
+	NFDialogParser.NodeTypes.SETTINGS_CHARACTER: {
+		"name": "ConfigCharacter",
+		"color": SETTINGS_COLOR},
+	NFDialogParser.NodeTypes.SETTINGS_DIALOG: {
+		"name": "ConfigDialog",
+		"color": SETTINGS_COLOR},
+	NFDialogParser.NodeTypes.SETTINGS_OPTION: {
+		"name": "ConfigChoice",
+		"color": SETTINGS_COLOR},
+	NFDialogParser.NodeTypes.RESOURCE: {
+		"name": "Resource",
+		"color": RESOURCE_COLOR}
+}
 
 var active_conversation: EditorDiscourseDialog = null
 var previous_conversation: int = 0
@@ -135,6 +242,16 @@ var _recently_opened_popup: PopupMenu = null
 
 
 func ready_plugin(base_locale: String = "") -> void:
+	var _node_colors: Dictionary[int, Color] = {}
+	var _node_names: Dictionary[int, String] = {}
+	
+	for node_type in NODE_INFO:
+		var i: Dictionary = NODE_INFO[node_type]
+		var def_name: String = i.get("name", "Node")
+		discourse_nodes_tree._node_colors[node_type] = i.get("color", Color.WHITE)
+		discourse_nodes_tree._node_names[node_type] = def_name
+		discourse_graph_edit._default_node_names[node_type] = def_name
+	
 	text_editor = TEXT_CODE_EDITOR.instantiate()
 	add_child(text_editor)
 	text_editor.ready_plugin()
@@ -1274,20 +1391,17 @@ func _do_update_node_localization(to: Dictionary, do_assign: bool = true) -> voi
 		return
 	
 	if node.node_type == DiscourseGraphNode.DialogueNodeType.DIALOG or node.node_type == DiscourseGraphNode.DialogueNodeType.LOCALIZED_TEXT:
-		var base_text: String = ""
-		var new_text: String = ""
+		var e: Dictionary = NFDictUtils.EMPTY
 		
-		new_text = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[selected_node, "locales", selected_locale],
-				"",
-				true)
+		var node_dict: Dictionary = active_conversation.localization.get(selected_node, e)
+		var locales_dict: Dictionary = node_dict.get("locales", e)
 		
-		base_text = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[selected_node, "locales", base_language],
-				base_text_edt.text,
-				true)
+		var base_data: Variant = locales_dict.get(base_language, base_text_edt.text)
+		var localized_data: Variant = locales_dict.get(selected_locale, "")
+		
+		var base_text: String = base_data if typeof(base_data) == TYPE_STRING else base_text_edt.text
+		var new_text: String = localized_data if typeof(localized_data) == TYPE_STRING else ""
+		
 		base_text_edt.text = base_text
 		translation_txt_box.text = new_text
 		translation_txt_box.set_meta(&"old_value", new_text)
@@ -1295,20 +1409,22 @@ func _do_update_node_localization(to: Dictionary, do_assign: bool = true) -> voi
 		_set_dialog_previewer_text(new_text)
 		
 	elif node.node_type == DiscourseGraphNode.DialogueNodeType.CHOICES:
+		var e: Dictionary = NFDictUtils.EMPTY
+		
+		var node_dict: Dictionary = active_conversation.localization.get(selected_node, e)
+		var locales_dict: Dictionary = node_dict.get("locales", e)
+		
 		var localized_options: Array[String] = []
 		var base_options: Array[String] = []
 		
-		localized_options.assign(NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[selected_node, "locales", selected_locale],
-				[],
-				true))
+		var localized_data: Variant = locales_dict.get(selected_locale)
+		var base_data: Variant = locales_dict.get(base_language)
 		
-		base_options.assign(NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[selected_node, "locales", base_language],
-				[],
-				true))
+		if typeof(localized_data) == TYPE_PACKED_STRING_ARRAY:
+			localized_options.assign(localized_data)
+		
+		if typeof(base_data) == TYPE_PACKED_STRING_ARRAY:
+			base_options.assign(base_data)
 		
 		clear_localized_options()
 		var choice_size: int = node.choice_count()
@@ -1713,20 +1829,16 @@ func _on_side_editor_locale_changed(from: String, to: String) -> void:
 	var node_uuid: String = active_node.get_node_uuid()
 	
 	if active_node.node_type == DiscourseGraphNode.DialogueNodeType.DIALOG or active_node.node_type == DiscourseGraphNode.DialogueNodeType.LOCALIZED_TEXT:
-		var base_text: String = ""
-		var new_text: String = ""
+		var e: Dictionary = NFDictUtils.EMPTY
 		
-		new_text = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[node_uuid, "locales", to],
-				"",
-				true)
+		var node_dict: Dictionary = active_conversation.localization.get(node_uuid, e)
+		var locales_dict: Dictionary = node_dict.get("locales", e)
 		
-		base_text = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[node_uuid, "locales", base_locale],
-				base_text_edt.text,
-				true)
+		var base_data: Variant = locales_dict.get(base_locale, base_text_edt.text)
+		var localized_data: Variant = locales_dict.get(to, "")
+		
+		var base_text: String = base_data if typeof(base_data) == TYPE_STRING else base_text_edt.text
+		var new_text: String = localized_data if typeof(localized_data) == TYPE_STRING else ""
 		
 		base_text_edt.text = base_text
 		translation_txt_box.text = new_text
@@ -1735,20 +1847,21 @@ func _on_side_editor_locale_changed(from: String, to: String) -> void:
 		_set_dialog_previewer_text(new_text)
 	
 	elif active_node.node_type == DiscourseGraphNode.DialogueNodeType.CHOICES:
-		var localized_options: Array[String] = []
+		var e: Dictionary = NFDictUtils.EMPTY
+		
+		var node_dict: Dictionary = active_conversation.localization.get(node_uuid, e)
+		var locales_dict: Dictionary = node_dict.get("locales", e)
+		
 		var base_options: Array[String] = []
+		var localized_options: Array[String] = []
 		
-		localized_options.assign(NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[node_uuid, "locales", to],
-				[],
-				true))
+		var base_data: Variant = locales_dict.get(base_locale)
+		var localized_data: Variant = locales_dict.get(to)
 		
-		base_options.assign(NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[node_uuid, "locales", base_locale],
-				[],
-				true))
+		if typeof(base_data) == TYPE_PACKED_STRING_ARRAY:
+			base_options.assign(base_data)
+		if typeof(localized_data) == TYPE_PACKED_STRING_ARRAY:
+			localized_options.assign(localized_data)
 		
 		clear_localized_options()
 		var choice_size: int = active_node.choice_count()
@@ -1824,20 +1937,15 @@ func _on_localizer_node_selected(uuid: String) -> void:
 	
 	match new_node.node_type:
 		DiscourseGraphNode.DialogueNodeType.DIALOG:
-			var base_text: String = ""
-			var new_text: String = ""
+			var e: Dictionary = NFDictUtils.EMPTY
 			
-			new_text = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[new_node_uuid, "locales", active_locale],
-				"",
-				true)
+			var node_dict: Dictionary = active_conversation.localization.get(new_node_uuid, e)
+			var locales_dict: Dictionary = node_dict.get("locales", e)
+			var base_data: Variant = locales_dict.get(base_language, "")
+			var localized_data: Variant = locales_dict.get(active_locale, "")
 			
-			base_text = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[new_node_uuid, "locales", base_language],
-				base_text_edt.text,
-				true)
+			var base_text: String = base_data if typeof(base_data) == TYPE_STRING else ""
+			var new_text: String = localized_data if typeof(localized_data) == TYPE_STRING else ""
 			
 			base_text_edt.text = base_text
 			translation_txt_box.text = new_text
@@ -1850,16 +1958,15 @@ func _on_localizer_node_selected(uuid: String) -> void:
 				var choices: Array[String] = get_localizer_choices()
 				_set_dialog_previewer_choices(choices)
 		DiscourseGraphNode.DialogueNodeType.LOCALIZED_TEXT:
-			var new_text: String = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[uuid, "locales", active_locale],
-				"",
-				true)
-			var base_text: String = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[uuid, "locales", base_language],
-				"",
-				true)
+			var e: Dictionary = NFDictUtils.EMPTY
+			var node_dict: Dictionary = active_conversation.localization.get(uuid, e)
+			var locales_dict: Dictionary = node_dict.get("locales", e)
+			
+			var base_data: Variant = locales_dict.get(base_language, "")
+			var localized_data: Variant = locales_dict.get(active_locale, "")
+			
+			var base_text: String = base_data if typeof(base_data) == TYPE_STRING else ""
+			var new_text: String = localized_data if typeof(localized_data) == TYPE_STRING else ""
 			
 			base_text_edt.text = base_text
 			translation_txt_box.text = new_text
@@ -1921,19 +2028,23 @@ func _on_switch_window_pressed() -> void:
 		var node_uuid: String = active_node.get_node_uuid()
 		# Node is option. Specific method call is needed
 		if active_node.node_type == DiscourseGraphNode.DialogueNodeType.CHOICES:
+			var e: Dictionary = NFDictUtils.EMPTY
+			
+			var node_dict: Dictionary = active_conversation.localization.get(node_uuid, e)
+			var locales_dict: Dictionary = node_dict.get("locales", e)
+			
+			var base_data: Variant = locales_dict.get(base_language)
+			var localized_data: Variant = locales_dict.get(localizer_locale)
+			
 			var target_choices: int = active_node.choice_count()
-			var options: Array[String] = []
-			options.assign(NFDictUtils.get_nested_value(
-					active_conversation.localization,
-					[node_uuid, "locales", localizer_locale],
-					[],
-					true))
 			var base_lang: Array[String] = []
-			base_lang.assign(NFDictUtils.get_nested_value(
-					active_conversation.localization,
-					[node_uuid, "locales", base_language],
-					[],
-					true))
+			var options: Array[String] = []
+			
+			if typeof(localized_data) == TYPE_PACKED_STRING_ARRAY:
+				options.assign(localized_data)
+			
+			if typeof(base_data) == TYPE_PACKED_STRING_ARRAY:
+				base_lang.assign(base_data)
 			
 			if options.size() != target_choices:
 				options.resize(target_choices)
@@ -1949,17 +2060,16 @@ func _on_switch_window_pressed() -> void:
 			_set_dialog_previewer_choices(options)
 		
 		else: # Either dialog or localized text. Same method can be used.
-			var localized_text: String = NFDictUtils.get_nested_value(
-					active_conversation.localization,
-					[node_uuid, "locales", localizer_locale],
-					"",
-					true)
-			var base_text: String = NFDictUtils.get_nested_value(
-					active_conversation.localization,
-					[node_uuid, "locales", base_language],
-					"",
-					true)
-				
+			var e: Dictionary = NFDictUtils.EMPTY
+			var node_dict: Dictionary = active_conversation.localization.get(node_uuid, e)
+			var locales_dict: Dictionary = node_dict.get("locales", e)
+			
+			var base_data: Variant = locales_dict.get(base_language, "")
+			var localized_data: Variant = locales_dict.get(localizer_locale, "")
+			
+			var base_text: String = base_data if typeof(base_data) == TYPE_STRING else ""
+			var localized_text: String = localized_data if typeof(localized_data) == TYPE_STRING else ""
+			
 			base_text_edt.text = base_text
 			translation_txt_box.text = localized_text
 			translation_txt_box.set_meta(&"old_value", localized_text)
@@ -3198,12 +3308,14 @@ func _on_phrase_field_code_editor_requested(target: TextEdit) -> void:
 	if not result[0] or result[1] == initial_text:
 		return
 	
+	var e: Dictionary = NFDictUtils.EMPTY
 	var phrase_id: String = target.get_parent().get_meta(&"phrase_key")
 	var locale_code: String = phrases_lang_menu.get_selected_metadata()
 	var old_state: Dictionary = {}
 	
-	if NFDictUtils.has_nested_path(active_conversation.format_strings, [phrase_id, locale_code]):
-		old_state = active_conversation.format_strings[phrase_id][locale_code].duplicate(true)
+	var locale_dict: Dictionary = active_conversation.format_strings.get(phrase_id, e).get(locale_code, e)
+	if not locale_dict.is_empty():
+		old_state = locale_dict.duplicate(true)
 	
 	set_phrase_format_string(phrase_id, locale_code, result[1])
 	target.set_meta(&"old_value", result[1])
@@ -3214,7 +3326,6 @@ func _on_phrase_field_code_editor_requested(target: TextEdit) -> void:
 	undo.add_do_method(_set_phrase_state_action.bind(phrase_id, locale_code, new_state))
 	undo.add_undo_method(_set_phrase_state_action.bind(phrase_id, locale_code, old_state))
 	undo.commit_action(false)
-	
 	
 	target.text = result[1]
 	
@@ -3382,11 +3493,17 @@ func _on_edit_cases_pressed(field: Control) -> void:
 		default_case_edt.text = active_conversation.get_format_string_default_case(phrase_key, locale_code, argument_format)
 		default_case_edt.set_meta(&"old_value", default_case_edt.text)
 		
-		if NFDictUtils.has_nested_path(active_conversation.format_strings, [phrase_key, locale_code, "format", argument_format, "cases"]):
-			for custom_case in active_conversation.format_strings[phrase_key][locale_code]["format"][argument_format]["cases"]:
+		var e: Dictionary = NFDictUtils.EMPTY
+		var locale_dict: Dictionary = active_conversation.format_strings.get(phrase_key, e).get(locale_code, e)
+		var format_dict: Dictionary = locale_dict.get("format", e)
+		var target_dict: Dictionary = format_dict.get(argument_format, e)
+		var cases_dict: Dictionary = target_dict.get("cases", e)
+		
+		if not cases_dict.is_empty():
+			for custom_case in cases_dict:
 				create_new_phrase_case(
 					custom_case,
-					active_conversation.get_format_string_case(phrase_key, locale_code, argument_format, custom_case),
+					cases_dict[custom_case],
 					phrases)
 	
 	case_box_container.visible = true
@@ -4521,16 +4638,17 @@ func _on_phrase_text_editing_focus_lost(field: TextEdit) -> void:
 	var locale_code: String = phrases_lang_menu.get_selected_metadata()
 	
 	var old_state: Dictionary = {}
-	if NFDictUtils.has_nested_path(active_conversation.format_strings, [phrase_id, locale_code]):
-		old_state = active_conversation.format_strings[phrase_id][locale_code].duplicate(true)
+	
+	var e: Dictionary = NFDictUtils.EMPTY
+	var locale_dict: Dictionary = active_conversation.format_strings.get(phrase_id, e).get(locale_code, e)
+	if not locale_dict.is_empty():
+		old_state = locale_dict.duplicate(true)
 	
 	set_phrase_format_string(phrase_id, locale_code, new_text)
 	
-	var new_state: Dictionary = NFDictUtils.get_nested_value(
-			active_conversation.format_strings,
-			[phrase_id, locale_code],
-			{},
-			true).duplicate(true)
+	var phrase_dict: Dictionary = active_conversation.format_strings.get(phrase_id, e).get(locale_code, e)
+	
+	var new_state: Dictionary = {} if phrase_dict.is_empty() else phrase_dict.duplicate(true)
 	
 	undo.create_action("Set Phrase Text (%s)" % locale_code)
 	undo.add_do_method(_set_phrase_state_action.bind(phrase_id, locale_code, new_state))
@@ -5905,11 +6023,13 @@ func _do_delocalize_node(node_uuid: String) -> void:
 	
 	match node.node_type:
 		DiscourseGraphNode.DialogueNodeType.DIALOG:
-			var base_text: String = NFDictUtils.get_nested_value(
-				active_conversation.localization,
-				[node_uuid, "locales", base_language],
-				node.get_dialog_text(),
-				true)
+			var e: Dictionary = NFDictUtils.EMPTY
+			var locales_dict: Dictionary = active_conversation.localization.get(node_uuid, e).get("locales", e)
+			var fallback: String = node.get_dialog_text()
+			var base_data: Variant = locales_dict.get(base_language, fallback)
+			
+			var base_text: String = base_data if typeof(base_data) == TYPE_STRING else fallback
+			
 			active_conversation.set_dialog_text(node_uuid, base_text)
 			if current_locale != base_language: # GUI update only
 				discourse_graph_edit.set_dialog_node_dialog_text(node_uuid, base_text)
@@ -5930,11 +6050,14 @@ func _do_delocalize_node(node_uuid: String) -> void:
 							choice_id,
 							options[choice_id - 1])
 		DiscourseGraphNode.DialogueNodeType.LOCALIZED_TEXT:
-			var base_text: String = NFDictUtils.get_nested_value(
-					active_conversation.localization,
-					[node_uuid, "locales", base_language],
-					node.get_text(),
-					true)
+			var e: Dictionary = NFDictUtils.EMPTY
+			var locales_dict: Dictionary = active_conversation.localization.get(node_uuid, e).get("locales", e)
+			
+			var fallback: String = node.get_text()
+			var base_data: Variant = locales_dict.get(base_language, fallback)
+			
+			var base_text: String = base_data if typeof(base_data) == TYPE_STRING else fallback
+			
 			active_conversation.set_dialog_text(node_uuid, base_text)
 			if current_locale != base_language:
 				discourse_graph_edit.set_localized_text_node_text(

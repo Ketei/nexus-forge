@@ -7,14 +7,9 @@
 <div align="center">
   <a href="https://godotengine.org/download/" target="_blank" style="text-decoration:none"><img alt="Godot Badge" src="https://img.shields.io/badge/Godot-4.4+-478CBF?logo=godotengine&logoColor=white"/></a>
   <img alt="GDScript Badge" src="https://img.shields.io/badge/Language-GDScript-blue"/>
-  <img alt="Alpha Status Badge" src="https://img.shields.io/badge/Status-Beta-orange"/>
+  <img alt="Release Status Badge" src="https://img.shields.io/badge/Status-Release-Green"/>
   <img alt="MIT License Badge" src="https://img.shields.io/badge/License-MIT-green"/>
 </div>
-
-> [!IMPORTANT]
-> **Beta State:** The plugin is fully functional but some utility and navigation features are unimplemented, incomplete or inconsistent. Any breaking changes will be announced on the releases page. Please report any bugs you encounter!
-> 
-> This began as a personal tool, so it includes a few specific static helper classes tailored for my own workflow.
 
 ## Contents
 
@@ -24,7 +19,6 @@
   - [Reserved Classes](#reserved-classes)
   - [Installation Steps](#installation-steps)
 - [Features](#features)
-  - [Utility Classes](#static-utility-classes)
 - [Documentation](#documentation)
 - [Roadmap](#roadmap)
 
@@ -72,6 +66,8 @@ If you wish to get a more detailed overview of the modules, head to the [wiki](h
 <img alt="Dialog Example" src="https://github.com/user-attachments/assets/d92ba731-fc55-44cf-9995-b187f7f8d932" />
 <img alt="Quest Example" src="https://github.com/user-attachments/assets/6d3d3022-3b87-4a28-905b-6e0e7306ded2" />
 
+> [!NOTE]
+> This began as a personal tool, so it includes a few specific static helper classes tailored for my own workflow.
 
 ## Documentation
 
@@ -79,6 +75,7 @@ If you wish to get a more detailed overview of the modules, head to the [wiki](h
 * **GitHub Wiki:** Setup instructions and guides are available on the [Wiki](https://github.com/Ketei/nexus-forge/wiki).
 > [!NOTE]
 > The wiki was initially AI-assisted but manually reviewed. A full rewrite is planned for after the Beta releases and the API stabilizes).
+
 
 ## Roadmap
 Features that are planned to be implemented in the future:
@@ -94,7 +91,7 @@ Features that are planned to be implemented in the future:
 
 
 ### Beta & Beyond
-- [ ] **On Release:** Publish on Godot's Asset Library/Asset Store
+- [x] **On Release:** Publish on Godot's Asset Library/Asset Store
 - [x] **Core:** UndoRedo for all modules
   - [x] Discourse (Dialogs)
   - [x] Blackboard (Variables)

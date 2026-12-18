@@ -1,9 +1,9 @@
 class_name NFSpeciesManager
 extends RefCounted
-## An object that holds items as [NFSpeciesSheet] resources.
+## An object that holds species as [NFSpeciesSheet] resources.
 ##
-## When an item is modified through this object,
-## the signal [Resource.changed] is called on the specific item.
+## When a species is modified through this object,
+## the signal [Resource.changed] is called on the specific resource.
 
 
 ## Emited when a species is added.
@@ -16,9 +16,12 @@ signal catalog_loaded
 var _species: Dictionary[StringName, NFSpeciesSheet] = {}
 
 
-## Loads a speices [param catalog] to this object. If [param clear_species]
+## Loads a species [param catalog] to this object. If [param clear_species]
 ## is [code]true[/code] previous species will be cleared.
 func load_catalog(catalog: NFSpeciesCatalog, clear_species: bool = true) -> void:
+	if catalog == null:
+		return
+	
 	var use_inheritance: bool = ProjectSettings.get_setting(NFPluginGameHandler.get_setting_path("species_genetic_dilution"), 0.0) < 1.0
 	if clear_species:
 		_species.clear()
@@ -47,6 +50,9 @@ func species() -> Array[StringName]:
 
 ## Creates a new species with [param species_id] unless it already exists.
 func add_species(new_species: NFSpeciesSheet) -> void:
+	if new_species == null:
+		return
+	
 	if _species.has(new_species.id) or new_species.id.is_empty():
 		return
 	
@@ -88,7 +94,16 @@ func link_species(species_id: StringName, parent_species: StringName, recessive_
 	if entry == null:
 		return
 	
+	if not parent_species.is_empty() and parent_species == recessive_species:
+		recessive_species = &""
+		NFPluginGameHandler._log_msg(
+				"kindred",
+				"Parent species and recessive species can't be the same. Clearing recessive species.",
+				NFPluginGameHandler._LogLevel.WARNING)
+	
 	var dominant_found: bool = _species.has(parent_species)
+	if not dominant_found and not recessive_species.is_empty():
+		recessive_species = &""
 	var submissive_found: bool = _species.has(recessive_species)
 	
 	if (dominant_found and species_id == parent_species) or (submissive_found and species_id == recessive_species):
@@ -101,9 +116,7 @@ func link_species(species_id: StringName, parent_species: StringName, recessive_
 	if dominant_found and _is_ancestor_of(species_id, parent_species):
 		NFPluginGameHandler._log_msg(
 				"kindred",
-				"Cannot link species '%s' to dominant parent '%s': '%s' is already an ancestor of '%s'. Aborting." % [
-						species_id,
-						parent_species,
+				"Cannot link species '%s' to dominant parent '%s': cyclic ancestry detected. Aborting." % [
 						species_id,
 						parent_species],
 				NFPluginGameHandler._LogLevel.ERROR)
@@ -112,9 +125,7 @@ func link_species(species_id: StringName, parent_species: StringName, recessive_
 	if submissive_found and _is_ancestor_of(species_id, recessive_species):
 		NFPluginGameHandler._log_msg(
 				"kindred",
-				"Cannot link species '%s' to recessive parent '%s': '%s' is already an ancestor of '%s'. Aborting." % [
-						species_id,
-						recessive_species,
+				"Cannot link species '%s' to recessive parent '%s': cyclic ancestry detected. Aborting." % [
 						species_id,
 						recessive_species],
 				NFPluginGameHandler._LogLevel.ERROR)
@@ -154,7 +165,7 @@ func link_species(species_id: StringName, parent_species: StringName, recessive_
 		entry.emit_changed()
 
 
-## Clears the genetic link of [param species_id] to it's parent species.[br]
+## Clears the genetic link of [param species_id] to its parent species.[br]
 ## [param clear_dominant] and [param clear_recessive] can be used to specify
 ## which link to clear.
 func unlink_species(species_id: StringName, clear_dominant: bool = true, clear_recessive: bool = true) -> void:
@@ -176,7 +187,7 @@ func unlink_species(species_id: StringName, clear_dominant: bool = true, clear_r
 		entry.emit_changed()
 
 
-## Returns the dominant parent species of [param of_species].
+## Returns the dominant parent species of [param species_id].
 func get_dominant_species_of(species_id: StringName) -> StringName:
 	if _species.has(species_id):
 		return _species[species_id].dominant_species
@@ -218,7 +229,7 @@ func get_species_description(species_id: StringName) -> String:
 	return ""
 
 
-## Sets the description of [param species_id] to [param new_name].
+## Sets the description of [param species_id] to [param description].
 func set_species_description(species_id: StringName, description: String) -> void:
 	if not _species.has(species_id) or _species[species_id].description == description:
 		return
@@ -229,16 +240,18 @@ func set_species_description(species_id: StringName, description: String) -> voi
 
 ## Sets the value of [param data_key] to [param data] of the [param species_id].
 ## If [param data] is [code]null[/code] then [param data_key] is erased.
-func set_species_data(species_id: StringName, data_key: StringName, data: Variant) -> void:
+func set_species_data(species_id: StringName, data_key: String, data: Variant) -> void:
 	if not _species.has(species_id):
 		return
 	
-	var update: bool = true
+	var update: bool = false
+	var target: Dictionary = _species[species_id].custom_data
 	
 	if data == null:
-		update = _species[species_id].custom_data.erase(data_key)
-	else:
-		_species[species_id].custom_data[data_key] = data
+		update = target.erase(data_key)
+	elif not target.has(data_key) or target[data_key] != data:
+		target[data_key] = data
+		update = true
 	
 	if update:
 		_species[species_id].emit_changed()
@@ -246,7 +259,7 @@ func set_species_data(species_id: StringName, data_key: StringName, data: Varian
 
 ## Returns the data with [param data_key] from the [param species_id] or
 ## [code]null[/code] if the species isn't registered or key doesn't exist.
-func get_species_data(species_id: StringName, data_key: StringName) -> Variant:
+func get_species_data(species_id: StringName, data_key: String) -> Variant:
 	if _species.has(species_id):
 		return _species[species_id].custom_data.get(data_key)
 	return null
@@ -254,7 +267,7 @@ func get_species_data(species_id: StringName, data_key: StringName) -> Variant:
 
 ## Returns [code]true[/code] if [param species_id] has custom data with key
 ## [param data_key].
-func species_has_data(species_id: StringName, data_key: StringName) -> bool:
+func species_has_data(species_id: StringName, data_key: String) -> bool:
 	return _species.has(species_id) and _species[species_id].custom_data.has(data_key)
 
 
@@ -272,13 +285,19 @@ func clear_species_data(species_id: StringName) -> void:
 		return
 	_species[species_id].custom_data.clear()
 	_species[species_id].emit_changed()
-## Returns the value of [param stat_id] assigned to the species with
-## [param species_id] or 0 if the stat isn't assigned on the species.
 
 
 ## Sets the stat [param stat_id] to [param value] on the [param species_id].
 func set_species_stat_value(species_id: StringName, stat_id: StringName, value: float) -> void:
 	if not _species.has(species_id):
+		return
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.stats == null:
+		NFPluginGameHandler._log_msg(
+				"kindred",
+				"Stats of species '%s' is Nil. Aborting Set" % species_id,
+				NFPluginGameHandler._LogLevel.ERROR)
 		return
 	
 	var update: bool = not _species[species_id].stats.has(stat_id) or _species[species_id].stats.get_entry(stat_id) != value
@@ -290,19 +309,36 @@ func set_species_stat_value(species_id: StringName, stat_id: StringName, value: 
 ## Returns the value of [param stat_id] assigned to the species [param species_id]
 ## or 0.0 if the stat isn't assigned on the species.
 func get_species_stat_value(species_id: StringName, stat_id: StringName) -> float:
-	if _species.has(species_id) and _species[species_id].stats.has(stat_id):
-		return _species[species_id].stats.get_entry(stat_id)
-	return 0.0
+	if not _species.has(species_id):
+		return 0.0
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.stats == null:
+		return 0.0
+	
+	return target.stats.get_entry(stat_id) # Already returns 0.0 if not exists
 
 
 ## Returns [code]true[/code] if [param species_id] has [param stat_id] assigned.
 func species_has_stat(species_id: StringName, stat_id: StringName) -> bool:
-	return _species.has(species_id) and _species[species_id].stats.has(stat_id)
+	if not _species.has(species_id):
+		return false
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.stats == null:
+		return false
+	return target.stats.has(stat_id)
 
 
 ## Removes the [param stat_id] from the [param species_id] if it had it assigned.
 func erase_species_stat(species_id: StringName, stat_id: StringName) -> void:
-	if _species.has(species_id) and _species[species_id].stats.erase(stat_id):
+	if not _species.has(species_id):
+		return
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.stats == null:
+		return
+	if target.stats.erase(stat_id):
 		_species[species_id].emit_changed()
 
 
@@ -311,29 +347,52 @@ func set_species_skill_value(species_id: StringName, skill_id: StringName, value
 	if not _species.has(species_id):
 		return
 	
-	var update: bool = not _species[species_id].skills.has(skill_id) or _species[species_id].skills.get_entry(skill_id) != value
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.skills == null:
+		return
 	
-	_species[species_id].skills.set_entry(skill_id, value)
+	var update: bool = not target.skills.has(skill_id) or target.skills.get_entry(skill_id) != value
+	
+	target.skills.set_entry(skill_id, value)
 	if update:
-		_species[species_id].emit_changed()
+		target.emit_changed()
 
 
 ## Returns the value of [param skill_id] assigned to the species with
 ## [param species_id] or 0 if the skill isn't assigned on the species.
 func get_species_skill_value(species_id: StringName, skill_id: StringName) -> int:
-	if _species.has(species_id) and _species[species_id].skills.has(skill_id):
-		return _species[species_id].skills.get_entry(skill_id)
-	return 0
+	if not _species.has(species_id):
+		return 0
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.skills == null:
+		return 0
+	
+	return target.skills.get_entry(skill_id)
 
 
 ## Returns true if [param species_id] has a [param skill_id] assigned.
 func species_has_skill(species_id: StringName, skill_id: StringName) -> bool:
-	return _species.has(species_id) and _species[species_id].skills.has(skill_id)
+	if not _species.has(species_id):
+		return false
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.skills == null:
+		return false
+	
+	return target.skills.has(skill_id)
 
 
 ## Erases the assigned [param skill_id] from the [param species_id].
 func erase_species_skill(species_id: StringName, skill_id: StringName) -> void:
-	if _species.has(species_id) and _species[species_id].skills.erase(skill_id):
+	if not _species.has(species_id):
+		return
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.skills == null:
+		return
+	
+	if target.skills.erase(skill_id):
 		_species[species_id].emit_changed()
 
 
@@ -342,51 +401,95 @@ func set_species_trait_value(species_id: StringName, trait_id: StringName, value
 	if not _species.has(species_id):
 		return
 	
-	var update: bool = not _species[species_id].traits.has(trait_id) or _species[species_id].traits.get_entry(trait_id) != value
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.traits == null:
+		return
 	
-	_species[species_id].traits.set_entry(trait_id, value)
+	var update: bool = not target.traits.has(trait_id) or target.traits.get_entry(trait_id) != value
+	
+	target.traits.set_entry(trait_id, value)
 	if update:
-		_species[species_id].emit_changed()
+		target.emit_changed()
 
 
 ## Returns the value of [param trait_id] assigned to the species with
 ## [param species_id] or 0 if the trait isn't assigned on the species.
 func get_species_trait_value(species_id: StringName, trait_id: StringName) -> int:
-	if _species.has(species_id) and _species[species_id].traits.has(trait_id):
-		return _species[species_id].traits.get_entry(trait_id)
-	return 0
+	if not _species.has(species_id):
+		return 0
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.traits == null:
+		return 0
+	
+	return target.traits.get_entry(trait_id)
 
 
 ## Returns [code]true[/code] if [param species_id] has an assigned [param trait_id].
 func species_has_trait(species_id: StringName, trait_id: StringName) -> bool:
-	return _species.has(species_id) and _species[species_id].traits.has(trait_id)
+	if not _species.has(species_id):
+		return false
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.traits == null:
+		return false
+	
+	return target.traits.has(trait_id)
 
 
 ## Erases the assigned [param trait_id] from the [param species_id].
 func erase_species_trait(species_id: StringName, trait_id: StringName) -> void:
-	if _species.has(species_id) and _species[species_id].traits.erase(trait_id):
-		_species[species_id].emit_changed()
+	if not _species.has(species_id):
+		return
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.traits == null:
+		return
+	
+	if target.traits.erase(trait_id):
+		target.emit_changed()
 
 
 ## Erases all the assigned stats of [param species_id].
 func clear_species_stats(species_id: StringName) -> void:
-	if _species.has(species_id) and not _species[species_id].stats.is_empty():
-		_species[species_id].stats.clear()
-		_species[species_id].emit_changed()
+	if not _species.has(species_id):
+		return
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.stats == null:
+		return
+	
+	if not target.stats.is_empty():
+		target.stats.clear()
+		target.emit_changed()
 
 
 ## Erases all the assigned skills of [param species_id].
 func clear_species_skills(species_id: StringName) -> void:
-	if _species.has(species_id) and not _species[species_id].skills.is_empty():
-		_species[species_id].skills.clear()
-		_species[species_id].emit_changed()
+	if not _species.has(species_id):
+		return
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.skills == null:
+		return
+	
+	if not target.skills.is_empty():
+		target.skills.clear()
+		target.emit_changed()
 
 
 ## Erases all the assigned traits of [param species_id].
 func clear_species_traits(species_id: StringName) -> void:
-	if _species.has(species_id) and not _species[species_id].traits.is_empty():
-		_species[species_id].traits.clear()
-		_species[species_id].emit_changed()
+	if not _species.has(species_id):
+		return
+	
+	var target: NFSpeciesSheet = _species[species_id]
+	if target.traits == null:
+		return
+	
+	if not target.traits.is_empty():
+		target.traits.clear()
+		target.emit_changed()
 
 
 func _is_ancestor_of(potential_ancestor: StringName, start_species: StringName) -> bool:

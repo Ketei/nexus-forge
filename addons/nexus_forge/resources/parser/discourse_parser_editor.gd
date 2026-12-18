@@ -33,15 +33,24 @@ var _next_node_uuid: String = "":
 var _current_node_uuid: String = "":
 	set(uid):
 		_current_node_uuid = uid
+		if _skip_current_id_sync:
+			return
+		
 		if uid.is_empty():
 			_current_id = &""
-		elif _dialog_resource.node_data.has(uid) and _dialog_resource.node_data[uid].has("name"):
-			_current_id = StringName(_dialog_resource.node_data[uid]["name"])
-		else:
-			NFPluginGameHandler._log_msg(
-					"discourse",
-					"Couldn't find ID for node '%s'" % uid,
-					NFPluginGameHandler._LogLevel.ERROR)
+		elif _dialog_resource != null:
+			var uid_exist: bool = _dialog_resource.node_data.has(uid)
+			var has_name: bool = _dialog_resource.node_data[uid].has("name")
+			if uid_exist and has_name:
+				_current_id = StringName(_dialog_resource.node_data[uid]["name"])
+			else:
+				NFPluginGameHandler._log_msg(
+						"discourse",
+						"Couldn't find ID for node '%s'" % uid,
+						NFPluginGameHandler._LogLevel.ERROR)
+
+var _skip_current_id_sync: bool = false
+
 
 ## Loads a dialog and sets the dialog ID to the start of the conversation
 ## unless a valid [param starting_id] is given.[br]
@@ -75,12 +84,14 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 						"discourse",
 						"ID '%s' was not found. Setting to entry" % starting_id,
 						NFPluginGameHandler._LogLevel.WARNING)
+		_conversation_started = false
 		return true
 	else:
 		var res: Resource = load(path)
 		if res == null or res is not EditorDiscourseDialog:
 			_next_node_uuid = ""
 			_dialog_resource = null
+			_conversation_started = false
 			return false
 		var dialog_id: String = res.dialog_id
 		
@@ -109,6 +120,9 @@ func load_dialog(path: String, starting_id: StringName = &"") -> bool:
 					"discourse",
 					"Can't set dialog to inexistent ID '%s'." % starting_id,
 					NFPluginGameHandler._LogLevel.ERROR)
+	
+	_conversation_started = false
+	
 	return true
 
 
@@ -189,12 +203,20 @@ func set_state(to: Dictionary) -> bool:
 				"Wrong or missing dialogue started from data: %s. Setting to false." % str(started_value),
 				NFPluginGameHandler._LogLevel.WARNING)
 	
+	_clear_target_travel_stack()
+	_node_travel_stack.assign(new_stack)
+	_conversation_started = conv_started
+	
+	if _dialog_resource == null:
+		_current_id = new_id
+		_next_id = next_id
+		return true
+	
 	# Translate the IDs to UUIDs. Provides bridge with release data.
 	var curr_id_data: Dictionary = _dialog_resource.find_uuid_from_id(new_id)
 	var next_id_data: Dictionary = _dialog_resource.find_uuid_from_id(next_id)
 	
-	_clear_target_travel_stack()
-	
+	_skip_current_id_sync = true
 	# Keep the layers in sync. Set these first as they update the base ones
 	_current_node_uuid = curr_id_data["uuid"]
 	_next_node_uuid = next_id_data["uuid"]
@@ -203,10 +225,7 @@ func set_state(to: Dictionary) -> bool:
 	_current_id = new_id
 	_next_id = next_id
 	
-	# Assign the rest
-	_conversation_started = conv_started
-	_node_travel_stack.assign(new_stack)
-	
+	_skip_current_id_sync = false
 	return true
 
 
@@ -526,7 +545,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 						var call_metadata: Dictionary = call_data.get("metadata", E)
 						var method_str: StringName = call_metadata.get("method", &"")
 						
-						if NexusForge.Discourse.API.has_method(method_str):
+						if API.has_method(method_str):
 							var call_args: Array = []
 							
 							for arg_connection in call_metadata.get("arguments", NFArrayUtils.EMPTY):
@@ -537,7 +556,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 							
 							var notif_args: Array = call_args.duplicate(true)
 							
-							NexusForge.Discourse.API.callv(
+							API.callv(
 									method_str,
 									call_args)
 							
@@ -559,7 +578,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 						var signal_metadata: Dictionary = signal_data.get("metadata", E)
 						var signal_str: StringName = signal_metadata.get("signal", &"")
 						
-						if NexusForge.Discourse.API.has_signal(signal_str):
+						if API.has_signal(signal_str):
 							var signal_args: Array = []
 							
 							for arg_connection in signal_metadata.get("arguments", NFArrayUtils.EMPTY):
@@ -570,7 +589,7 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 							
 							var notif_args: Array = signal_args.duplicate(true)
 							var api_signal: Signal = Signal(
-									NexusForge.Discourse.API,
+									API,
 									signal_str)
 							
 							api_signal.emit.callv(signal_args)
@@ -596,7 +615,8 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 					var data_to_match: Variant = _get_data_editor(node_with_data)
 				
 					for case:Dictionary in metadata.get("cases", NFArrayUtils.EMPTY):
-						if case.get("value") == data_to_match:
+						var case_val: Variant = case.get("value")
+						if _can_compare(case_val, data_to_match, OP_EQUAL) and case.get("value") == data_to_match:
 							next_node = case.get(O, E).get("next_node", E).get(T, "")
 							break
 				
@@ -836,7 +856,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 		NodeTypes.CALLABLE_RETURN:
 			var method_str: StringName = metadata.get("method", &"")
 			
-			if not NexusForge.Discourse.API.has_method(method_str):
+			if not API.has_method(method_str):
 				NFPluginGameHandler._log_msg(
 						"discourse",
 						"Trying to get data from non-existent method '%s'. Returning fallback." % method_str,
@@ -849,7 +869,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 				if arg_node.is_empty():
 					continue
 				args.append(_get_data_editor(arg_node, null, _remaining_travels - 1))
-			return NexusForge.Discourse.API.callv(
+			return API.callv(
 					method_str,
 					args)
 		NodeTypes.DATA_EVENT:
@@ -884,7 +904,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 							"discourse",
 							 "Couldn't access Callable node '%s' connected to node with ID '%s'" % [callable_node, data.get("name", "[UNKNOWN]")],
 							NFPluginGameHandler._LogLevel.ERROR)
-				elif NexusForge.Discourse.API.has_method(method_str):
+				elif API.has_method(method_str):
 					var call_args: Array = []
 					
 					for arg_connection in call_data["metadata"]["arguments"]:
@@ -895,7 +915,7 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 					
 					var notif_args: Array = call_args.duplicate(true)
 					
-					NexusForge.Discourse.API.callv(
+					API.callv(
 							method_str,
 							call_args)
 						
@@ -916,10 +936,10 @@ func _get_data_editor(from_uuid: String, fallback = null, _remaining_travels: in
 							"discourse",
 							"Couldn't access Signal node '%s' connected to node with ID '%s'" % [signal_node, data.get("name", "[UNKNOWN]")],
 							NFPluginGameHandler._LogLevel.ERROR)
-				elif NexusForge.Discourse.API.has_signal(signal_str):
+				elif API.has_signal(signal_str):
 					var signal_args: Array = []
 					var api_signal: Signal = Signal(
-						NexusForge.Discourse.API,
+						API,
 						signal_str)
 					
 					for arg_connection in signal_meta.get("arguments", NFArrayUtils.EMPTY):
@@ -1019,7 +1039,7 @@ func _get_current_dialog_id() -> StringName:
 
 
 func _dialog_resource_set() -> void:
-	return
+	pass
 
 
 func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) -> String:
@@ -1058,24 +1078,21 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 			if random_processed.has(reg_result.get_string()):
 				continue
 			
-			random_processed[reg_result.get_string()] = null
-			var options: Array[String] = []
-			options.assign(
-					format_key.substr(1).split("|", false))
+			var c: Callable = _build_callable_for_random(
+					format_key.substr(1))
 			
 			parsed.set_format_callable(
 					format_key,
-					options.pick_random)
+					c)
 		
 		elif token == "!":
 			if functions_processed.has(reg_result.get_string()):
 				continue
 			
 			functions_processed[reg_result.get_string()] = null
-			
 			parsed.set_format_callable(
 					format_key,
-					_build_callable_for_method(format_key.substr(1)))
+					_build_callable_for_method(format_key))
 		
 		elif token == "$":
 			if variables_processed.has(reg_result.get_string()):
@@ -1085,7 +1102,7 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 			
 			parsed.set_format_callable(
 					format_key,
-					_build_callable_for_variable(format_key.substr(1)))
+					_build_callable_for_variable(format_key))
 		
 		elif token == "&":
 			if phrases_processed.has(reg_result.get_string()):
@@ -1109,26 +1126,23 @@ func _parse_dialog(dialog_id: String, dialog_text: String, is_override: bool) ->
 				var case_token: String = phrase_case[0]
 				
 				if case_token == "?":
-					var options: Array[String] = []
-					options.assign(
-							phrase_case.substr(1).split("|", false))
-					
+					var c: Callable = _build_callable_for_random(phrase_case)
 					parsed.set_format_phrase_callable(
 							format_key,
 							phrase_case,
-							options.pick_random)
+							c)
 				
 				elif case_token == "!":
 					parsed.set_format_phrase_callable(
 							format_key,
 							phrase_case,
-							_build_callable_for_method(phrase_case.substr(1)))
+							_build_callable_for_method(phrase_case))
 				
 				elif case_token == "$":
 					parsed.set_format_phrase_callable(
 							format_key,
 							phrase_case,
-							_build_callable_for_variable(phrase_case.substr(1)))
+							_build_callable_for_variable(phrase_case))
 	
 	_dialog_resource.parsed_dialog_cache.cache_data(
 		DUUID,

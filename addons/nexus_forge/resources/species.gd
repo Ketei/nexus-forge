@@ -25,7 +25,7 @@ extends Resource
 ## The species' ID that provides the recessive gene. (Secondary Species)
 @export var recessive_species: StringName = &""
 ## The custom data of the species.
-@export var custom_data: Dictionary[StringName, Variant] = {}
+@export var custom_data: Dictionary[String, Variant] = {}
 ## The stats of the species.
 @export var stats: NFSpeciesStatCatalog = NFSpeciesStatCatalog.new()
 ## The skills of the species.

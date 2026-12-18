@@ -19,85 +19,8 @@ enum ContextMenuID {
 	REMOVE,
 }
 
-const DATA_COLOR: Color = Color(0.557, 0.937, 0.592)
-const DIALOG_COLOR: Color = Color(0.553, 0.647, 0.953)
-const SETTINGS_COLOR: Color = Color(0.99, 0.808, 0.495)
-const RESOURCE_COLOR: Color = Color(0.988, 0.498, 0.498)
-
-const DIALOG: Array[NFDialogParser.NodeTypes] = [
-		NFDialogParser.NodeTypes.ENTRY,
-		NFDialogParser.NodeTypes.DIALOG,
-		NFDialogParser.NodeTypes.CHOICES,
-		NFDialogParser.NodeTypes.BRANCH,
-		NFDialogParser.NodeTypes.COMPARATION,
-		NFDialogParser.NodeTypes.EVENT,
-		NFDialogParser.NodeTypes.MATCH,
-		NFDialogParser.NodeTypes.PAUSE,
-		NFDialogParser.NodeTypes.RANDOM,
-		NFDialogParser.NodeTypes.SHORTCUT_IN,
-		NFDialogParser.NodeTypes.SHORTCUT_OUT,
-		NFDialogParser.NodeTypes.DIALOG_END,
-		NFDialogParser.NodeTypes.DIALOG_MERGE,
-		NFDialogParser.NodeTypes.LOCALIZED_TEXT,
-		NFDialogParser.NodeTypes.TRAVEL_TO,
-		NFDialogParser.NodeTypes.TRAVEL_TARGET,
-		NFDialogParser.NodeTypes.TRAVEL_BACK]
-	
-const DATA: Array[NFDialogParser.NodeTypes] = [
-		NFDialogParser.NodeTypes.CONDITION_SELECT,
-		NFDialogParser.NodeTypes.TYPE_GUARD,
-		NFDialogParser.NodeTypes.VALUE,
-		NFDialogParser.NodeTypes.SIGNAL,
-		NFDialogParser.NodeTypes.CALLABLE,
-		NFDialogParser.NodeTypes.CALLABLE_RETURN,
-		NFDialogParser.NodeTypes.VARIABLE_GET,
-		NFDialogParser.NodeTypes.RANDOM_VALUE,
-		NFDialogParser.NodeTypes.DATA_EVENT,
-		NFDialogParser.NodeTypes.METADATA]
-	
-const SETTINGS: Array[NFDialogParser.NodeTypes] = [
-		NFDialogParser.NodeTypes.SETTINGS_CHARACTER,
-		NFDialogParser.NodeTypes.SETTINGS_DIALOG,
-		NFDialogParser.NodeTypes.SETTINGS_OPTION]
-	
-const RESOURCES: Array[NFDialogParser.NodeTypes] = [
-		NFDialogParser.NodeTypes.RESOURCE]
-
-const DEFAULT_NODE_NAMES: Dictionary[NFDialogParser.NodeTypes, String] = {
-	NFDialogParser.NodeTypes.ENTRY: "Entry",
-	NFDialogParser.NodeTypes.DIALOG: "Dialog",
-	NFDialogParser.NodeTypes.CHOICES: "Choice",
-	NFDialogParser.NodeTypes.BRANCH: "Branch",
-	NFDialogParser.NodeTypes.COMPARATION: "Comparison",
-	NFDialogParser.NodeTypes.EVENT: "Event",
-	NFDialogParser.NodeTypes.MATCH: "Match",
-	NFDialogParser.NodeTypes.PAUSE: "Pause",
-	NFDialogParser.NodeTypes.RANDOM: "Random",
-	NFDialogParser.NodeTypes.SHORTCUT_IN: "FlowIn",
-	NFDialogParser.NodeTypes.SHORTCUT_OUT: "FlowOut",
-	NFDialogParser.NodeTypes.DIALOG_END: "End",
-	NFDialogParser.NodeTypes.DIALOG_MERGE: "Merge",
-	NFDialogParser.NodeTypes.LOCALIZED_TEXT: "Localized",
-	NFDialogParser.NodeTypes.COMMENT: "Comment",
-	NFDialogParser.NodeTypes.TRAVEL_TO: "TravelTo",
-	NFDialogParser.NodeTypes.TRAVEL_TARGET: "Waypoint",
-	NFDialogParser.NodeTypes.TRAVEL_BACK: "TravelBack",
-	NFDialogParser.NodeTypes.CONDITION_SELECT: "ConditionSelect",
-	NFDialogParser.NodeTypes.TYPE_GUARD: "TypeGuard",
-	NFDialogParser.NodeTypes.VALUE: "Value",
-	NFDialogParser.NodeTypes.SIGNAL: "Signal",
-	NFDialogParser.NodeTypes.CALLABLE: "Callable",
-	NFDialogParser.NodeTypes.CALLABLE_RETURN: "CallableReturn",
-	NFDialogParser.NodeTypes.VARIABLE_GET: "Variable",
-	NFDialogParser.NodeTypes.RANDOM_VALUE: "RandomValue",
-	NFDialogParser.NodeTypes.DATA_EVENT: "EventData",
-	NFDialogParser.NodeTypes.METADATA: "Metadata",
-	NFDialogParser.NodeTypes.SETTINGS_CHARACTER: "ConfigCharacter",
-	NFDialogParser.NodeTypes.SETTINGS_DIALOG: "ConfigDialog",
-	NFDialogParser.NodeTypes.SETTINGS_OPTION: "ConfigChoice",
-	NFDialogParser.NodeTypes.RESOURCE: "Resource",
-}
-
+var _node_colors: Dictionary[int, Color] = {}
+var _node_names: Dictionary[int, String] = {}
 
 var nodes: Dictionary[String, TreeItem] = {}
 var folders: Dictionary[int, TreeItem] = {}
@@ -231,19 +154,21 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 				else:
 					data.move_after(at_node)
 	
-	var is_node: bool = dropped_item.get_metadata(0)["is_node"]
+	var metadata: Dictionary = dropped_item.get_metadata(0)
+	var is_node: bool = metadata["is_node"]
 	var old_name: String = dropped_item.get_text(0)
 	var new_name: String = old_name
-	var uuid: String = dropped_item.get_metadata(0)["uuid"]
+	var uuid: String = ""
 	
 	if is_node:
-		new_name = get_unique_name_for_node(old_name, dropped_item.get_metadata(0)["type"], dropped_item)
+		new_name = get_unique_name_for_node(old_name, metadata["type"], dropped_item)
+		uuid = metadata["uuid"]
 	else:
 		new_name = get_unique_name_on_tree(dropped_item.get_parent(), old_name, dropped_item)
 		
 	if new_name != old_name:
 		dropped_item.set_text(0, new_name)
-		dropped_item.get_metadata(0)["name"] = new_name
+		metadata["name"] = new_name
 	
 	var new_index: int = dropped_item.get_index()
 	var new_path: String = get_path_to_item(dropped_item)
@@ -570,11 +495,11 @@ func create_with_path(node: DiscourseGraphNode, path: String = "", index: int = 
 
 func create_node(node: DiscourseGraphNode, on: TreeItem = get_root(), index: int = -1) -> void:
 	var new_item: TreeItem = on.create_child()
-	var type: int = 0 if node.node_type in DIALOG else 1 if node.node_type in DATA else 2 if node.node_type in SETTINGS else 3 if node.node_type in RESOURCES else -1
 	var node_name: String = str(node.get_node_id())
 	new_item.set_icon(0, preload("res://addons/nexus_forge/icons/node_icon.svg") if node.graph_icon == null else node.graph_icon)
-	if 0 <= type:
-		new_item.set_icon_modulate(0, DIALOG_COLOR if type == 0 else DATA_COLOR if type == 1 else SETTINGS_COLOR if type == 2 else RESOURCE_COLOR)
+	var node_color: Color = _node_colors.get(node.node_type, Color.WHITE)
+	if node_color != Color.WHITE:
+		new_item.set_icon_modulate(0, node_color)
 	new_item.set_text(0, node_name)
 	new_item.add_button(
 			0,
@@ -646,7 +571,7 @@ func remove_dialog_node(uuid: String) -> bool:
 func get_unique_name_for_node(desired_name: String, type: int, skip_item: TreeItem = null) -> String:
 	desired_name = desired_name.strip_edges()
 	if desired_name.is_empty():
-		desired_name = DEFAULT_NODE_NAMES.get(type, "Node")
+		desired_name = _node_names.get(type, "Node")
 		
 	var all_names: Dictionary = {}
 	
@@ -721,7 +646,9 @@ func search_for_node(pattern: String) -> void:
 func set_node_id(uuid: String, id: String) -> void:
 	if not nodes.has(uuid):
 		return
-	nodes[uuid].set_text(0, id)
+	var tree: TreeItem = nodes[uuid]
+	tree.set_text(0, id)
+	tree.get_metadata(0)["name"] = id
 
 
 func _search_on_children(from: TreeItem, pattern: String) -> bool:

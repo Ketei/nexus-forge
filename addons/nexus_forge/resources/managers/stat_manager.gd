@@ -137,7 +137,7 @@ func get_stat_description(stat_id: StringName) -> String:
 
 ## Sets the stat [param stat_id] custom data [param data_key] to [param data].
 ## If [param data] is [code]null[/code] then the entry is removed.
-func set_stat_data(stat_id: StringName, data_key: StringName, data) -> void:
+func set_stat_data(stat_id: StringName, data_key: String, data: Variant) -> void:
 	if not _stat_entries.has(stat_id):
 		return
 	

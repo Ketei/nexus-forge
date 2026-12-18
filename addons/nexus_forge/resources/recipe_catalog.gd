@@ -1,5 +1,5 @@
 @tool
-@icon("res://addons/nexus_forge/icons/bluepring_fill.svg")
+@icon("res://addons/nexus_forge/icons/blueprint_fill.svg")
 class_name NFRecipeCatalog
 extends Resource
 
@@ -23,6 +23,9 @@ func set_recipe_inputs(recipe_id: StringName, inputs: Array[NFRecipeItem]) -> vo
 	var recipe_inputs: Array[NFRecipeItem] = []
 	
 	for input in inputs:
+		if input == null:
+			continue
+	
 		var new_input: NFRecipeItem = input.duplicate(true)
 		recipe_inputs.append(new_input)
 	
@@ -37,6 +40,8 @@ func set_recipe_outputs(recipe_id: StringName, outputs: Array[NFRecipeItem]) -> 
 	var recipe_outputs: Array[NFRecipeItem] = []
 	
 	for output in outputs:
+		if output == null:
+			continue
 		var new_output: NFRecipeItem = output.duplicate(true)
 		recipe_outputs.append(new_output)
 	
@@ -45,7 +50,7 @@ func set_recipe_outputs(recipe_id: StringName, outputs: Array[NFRecipeItem]) -> 
 
 ## Creates a recipe with param recipe_id unless it already exists.
 func create_recipe(recipe_id: StringName) -> void:
-	if _recipes.has(recipe_id):
+	if _recipes.has(recipe_id) or recipe_id.is_empty():
 		return
 	
 	var inputs: Array[NFRecipeItem] = []
@@ -65,11 +70,20 @@ func set_recipe_data(recipe_id: StringName, data_key: String, data: Variant) -> 
 	if not _recipes.has(recipe_id):
 		return
 	
+	var recipe: Dictionary = _recipes[recipe_id]
+	if not recipe.has("custom_data"):
+		recipe["custom_data"] = NFDictUtils.create_typed(TYPE_STRING, TYPE_NIL)
+	var target: Dictionary = recipe["custom_data"]
+	
 	if data == null:
-		if _recipes[recipe_id]["custom_data"].has(data_key):
-			_recipes[recipe_id]["custom_data"].erase(data_key)
+		target.erase(data_key)
 	else:
-		_recipes[recipe_id]["custom_data"][data_key] = data
+		target[data_key] = data
+
+
+## Returns the custom data of [param recipe_id] with the key [param data_key].
+func get_recipe_data(recipe_id: StringName, data_key: String) -> Variant:
+	return _recipes.get(recipe_id, NFDictUtils.EMPTY).get("custom_data", NFDictUtils.EMPTY).get(data_key)
 
 
 ## Sets the custom data of an input ingredient in the [param recipe_id]
@@ -78,14 +92,17 @@ func set_recipe_input_item_data(recipe_id: StringName, ingredient_idx: int, data
 	if not _recipes.has(recipe_id):
 		return
 	
-	var target: Array[NFRecipeItem] = _recipes[recipe_id]["input"]
-	if not NFArrayUtils.is_index_valid(target, ingredient_idx):
+	var recipe: Dictionary = _recipes[recipe_id]
+	var item_arr: Array = recipe.get("input", NFArrayUtils.EMPTY)
+	if not NFArrayUtils.is_index_valid(item_arr, ingredient_idx):
 		return
 	
+	var target: NFRecipeItem = item_arr[ingredient_idx]
+	
 	if data == null:
-		target[ingredient_idx].custom_data.erase(data_key)
+		target.custom_data.erase(data_key)
 	else:
-		target[ingredient_idx].custom_data[data_key] = data
+		target.custom_data[data_key] = data
 
 
 ## Sets the custom data of an output ingredient in the [param recipe_id]
@@ -94,14 +111,16 @@ func set_recipe_output_item_data(recipe_id: StringName, ingredient_idx: int, dat
 	if not _recipes.has(recipe_id):
 		return
 	
-	var target: Array[NFRecipeItem] = _recipes[recipe_id]["output"]
-	if not NFArrayUtils.is_index_valid(target, ingredient_idx):
+	var recipe: Dictionary = _recipes[recipe_id]
+	var item_arr: Array = recipe.get("output", NFArrayUtils.EMPTY)
+	if not NFArrayUtils.is_index_valid(item_arr, ingredient_idx):
 		return
 	
+	var target: NFRecipeItem = item_arr[ingredient_idx]
 	if data == null:
-		target[ingredient_idx].custom_data.erase(data_key)
+		target.custom_data.erase(data_key)
 	else:
-		target[ingredient_idx].custom_data[data_key] = data
+		target.custom_data[data_key] = data
 
 
 ## Clears the custom data from the input ingredient with index [param ingredient_idx]
@@ -110,9 +129,11 @@ func clear_recipe_input_item_data(recipe_id: StringName, ingredient_idx: int) ->
 	if not _recipes.has(recipe_id):
 		return
 	
-	var target: Array[NFRecipeItem] = _recipes[recipe_id]["input"]
-	if NFArrayUtils.is_index_valid(target, ingredient_idx):
-		target[ingredient_idx].custom_data.clear()
+	var recipe: Dictionary = _recipes[recipe_id]
+	var target_arr: Array = recipe.get("input", NFArrayUtils.EMPTY)
+	if NFArrayUtils.is_index_valid(target_arr, ingredient_idx):
+		var item: NFRecipeItem = target_arr[ingredient_idx]
+		item.custom_data.clear()
 
 
 ## Clears the custom data from the output ingredient with index [param ingredient_idx]
@@ -121,15 +142,22 @@ func clear_recipe_output_item_data(recipe_id: StringName, ingredient_idx: int) -
 	if not _recipes.has(recipe_id):
 		return
 	
-	var target: Array[NFRecipeItem] = _recipes[recipe_id]["output"]
-	if NFArrayUtils.is_index_valid(target, ingredient_idx):
-		target[ingredient_idx].custom_data.clear()
+	var recipe: Dictionary = _recipes[recipe_id]
+	var target_arr: Array = recipe.get("output", NFArrayUtils.EMPTY)
+	if NFArrayUtils.is_index_valid(target_arr, ingredient_idx):
+		var item: NFRecipeItem = target_arr[ingredient_idx]
+		item.custom_data.clear()
 
 
 ## Clears the custom data of [param recipe_id].
 func clear_recipe_data(recipe_id: StringName) -> void:
-	if _recipes.has(recipe_id):
-		_recipes[recipe_id]["custom_data"].clear()
+	if not _recipes.has(recipe_id):
+		return
+	
+	var recipe: Dictionary = _recipes[recipe_id]
+	var target: Dictionary = recipe.get("custom_data", NFDictUtils.EMPTY)
+	if not target.is_empty():
+		target.clear()
 
 
 ## Returns a [NFRecipeSheet] of the [param recipe_id] or [code]null[/code]
@@ -148,18 +176,14 @@ func get_recipe(recipe_id: StringName) -> NFRecipeSheet:
 
 
 ## Returns a copy of the [param recipe_id] custom data.
-func get_recipe_custom_data(recipe_id: StringName) -> Dictionary[StringName, Variant]:
-	var recipe: Variant = _recipes.get(recipe_id)
-	if typeof(recipe) != TYPE_DICTIONARY:
-		return {}
+func get_recipe_custom_data(recipe_id: StringName) -> Dictionary[String, Variant]:
+	var recipe: Dictionary = _recipes.get(recipe_id, NFDictUtils.EMPTY)
+	var c_data: Dictionary = recipe.get("custom_data", NFDictUtils.EMPTY)
+	var custom_data: Dictionary[String, Variant] = {}
+	if not c_data.is_empty():
+		custom_data.assign(c_data.duplicate(true))
 	
-	var data: Variant = recipe.get("custom_data")
-	if typeof(data) != TYPE_DICTIONARY:
-		return {}
-	
-	var custom_data: Dictionary[StringName, Variant] = {}
-	custom_data.assign(data)
-	return custom_data.duplicate(true)
+	return custom_data
 
 
 ## Returns a copy array of the [NFRecipeItem]s registered on the
@@ -170,9 +194,11 @@ func get_recipe_inputs(recipe_id: StringName) -> Array[NFRecipeItem]:
 	if not _recipes.has(recipe_id):
 		return inp
 	
-	var inputs: Array[NFRecipeItem] = _recipes[recipe_id]["input"]
+	var inputs: Array = _recipes[recipe_id].get("input", NFArrayUtils.EMPTY)
 	
 	for input in inputs:
+		if input == null:
+			continue
 		inp.append(input.duplicate(true))
 	
 	return inp
@@ -185,9 +211,11 @@ func get_recipe_outputs(recipe_id: StringName) -> Array[NFRecipeItem]:
 	if not _recipes.has(recipe_id):
 		return out
 	
-	var outputs: Array[NFRecipeItem] = _recipes[recipe_id]["output"]
+	var outputs: Array[NFRecipeItem] = _recipes[recipe_id].get("output", NFArrayUtils.EMPTY)
 	
 	for output in outputs:
+		if output == null:
+			continue
 		out.append(output.duplicate(true))
 	
 	return out

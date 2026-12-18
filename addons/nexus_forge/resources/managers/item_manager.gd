@@ -2,10 +2,7 @@ class_name NFItemManager
 extends RefCounted
 ## An object that holds items as [NFItemSheet] resources.
 ##
-## This object provides several utilities, such as a custom getter
-## for accessing registered items directly by their ID, eg. [code]Items.stick[/code]
-## and when an item is modified through this, the signal [Resource.changed] is
-## called on the specific item.
+## This object provides several utilities to create and manage items.
 
 
 ## Emits when an item is created.
@@ -28,6 +25,9 @@ var _items: Dictionary[StringName, NFItemSheet] = {}
 ## Loads an [NFItemCatalog] into this object. If [param clear_items] is
 ## [code]true[/code] then the previous registered items will be cleared.
 func load_catalog(catalog: NFItemCatalog, clear_items: bool = true) -> void:
+	if catalog == null:
+		return
+	
 	if clear_items:
 		_items.clear()
 		_categories.clear()
@@ -205,11 +205,12 @@ func set_item_rarity(item_id: StringName, new_rarity: NFItemSheet.Rarity) -> voi
 ## Sets the value of [param item_id] to [param new_value].
 func set_item_value(item_id: StringName, new_value: int) -> void:
 	var item: NFItemSheet = _items.get(item_id)
+	var valid_value: int = maxi(0, new_value)
 	
-	if item == null or item.value == new_value:
+	if item == null or item.value == valid_value:
 		return
 	
-	item.value = maxi(0, new_value)
+	item.value = valid_value
 	item.emit_changed()
 
 
@@ -248,13 +249,13 @@ func categories() -> Array[StringName]:
 
 ## Creates a category with id [param category_id] unless it exists already.
 func create_category(category_id: StringName) -> void:
-	if _categories.has(category_id):
+	if _categories.has(category_id) or category_id.is_empty():
 		return
 	
 	var cat: Dictionary[String, Variant] = {
 		"parent_key": &"",
-		"name": &"",
-		"custom_data": NFDictUtils.create_typed(TYPE_STRING_NAME, TYPE_NIL)}
+		"name": "",
+		"custom_data": NFDictUtils.create_typed(TYPE_STRING, TYPE_NIL)}
 	
 	_categories[category_id] = cat
 	
@@ -263,8 +264,10 @@ func create_category(category_id: StringName) -> void:
 
 ## Sets [param category] to be a subcategory of [param parent_category].
 func link_category(category: StringName, parent_category: StringName) -> void:
-	if _categories.has(category) and ( _categories.has(parent_category) or parent_category.is_empty() ):
-		_categories[category]["parent_key"] = parent_category
+	if not _can_link_category(category, parent_category):
+		return
+	
+	_categories[category]["parent_key"] = parent_category
 
 
 ## Sets the name of [param category_id] to [param category_name].
@@ -321,8 +324,9 @@ func erase_category(category_id: StringName) -> void:
 		return
 	
 	var upper_category: StringName = _categories[category_id]["parent_key"]
-	var items_changed: Array[NFItemSheet] = []
+	_categories.erase(category_id)
 	
+	var items_changed: Array[NFItemSheet] = []
 	for item in _items:
 		var target: NFItemSheet = _items[item]
 		if target.category == category_id:
@@ -340,7 +344,7 @@ func erase_category(category_id: StringName) -> void:
 
 
 ## Returns a dictionary with all the parent categories from [param from_category].[br]
-## get_category_structure(&"c") = [code]{&"a": {&"b": {&"c": {}}}[/code]
+## get_supercategories_of(&"c") = [code]{&"a": { &"b": {&"c": {} } } }[/code]
 func get_supercategories_of(from_category: StringName) -> Dictionary[StringName, Dictionary]:
 	var category_map: Dictionary[StringName, Dictionary] = {}
 	
@@ -370,11 +374,11 @@ func get_supercategories_of(from_category: StringName) -> Dictionary[StringName,
 func get_subcategories_of(from_category: StringName) -> Dictionary[StringName, Dictionary]:
 	var map: Dictionary[StringName, Dictionary] = {}
 	if _categories.has(from_category):
-		map[from_category] = _get_subcategories_of(from_category)
+		map[from_category] = _get_subcategories_of(from_category, [], categories())
 	return map
 
 
-func _get_subcategories_of(from: StringName, exclude: Array[StringName] = [], existing_categories: Array[StringName] = categories()) -> Dictionary[StringName, Dictionary]:
+func _get_subcategories_of(from: StringName, exclude: Array[StringName] = [], existing_categories: Array[StringName] = []) -> Dictionary[StringName, Dictionary]:
 	var map: Dictionary[StringName, Dictionary] = {}
 	var required_levels: Array[StringName] = []
 	
@@ -389,5 +393,46 @@ func _get_subcategories_of(from: StringName, exclude: Array[StringName] = [], ex
 		map[level] = _get_subcategories_of(level, exclude.duplicate(), existing_categories)
 	
 	return map
+
+
+func _can_link_category(category: StringName, parent_category: StringName, allow_new_child: bool = false, log_message: bool = true) -> bool:
+	if category.is_empty() or category == parent_category:
+		return false
+	
+	if not allow_new_child and not _categories.has(category):
+		return false
+	
+	if parent_category.is_empty():
+		return true
+	
+	if not _categories.has(parent_category):
+		if log_message:
+			NFPluginGameHandler._log_msg(
+					"depot",
+					"Tried to link category '%s' to an inexistent category '%s'. Aborting" % [category, parent_category],
+					NFPluginGameHandler._LogLevel.ERROR)
+		return false
+	
+	var visited: Array[StringName] = [parent_category]
+	var ancestor: StringName = _categories.get(parent_category, NFDictUtils.EMPTY).get("parent_key", &"")
+	while not ancestor.is_empty():
+		if ancestor == category:
+			if log_message:
+				NFPluginGameHandler._log_msg(
+						"depot",
+						"Linking category '%s' to '%s' creates infinite recursion. Aborting" % [category, parent_category],
+						NFPluginGameHandler._LogLevel.ERROR)
+			return false
+		if visited.has(ancestor):
+			if log_message:
+				NFPluginGameHandler._log_msg(
+						"depot",
+						"Cannot link category '%s' to '%s': ancestor '%s' is part of an existing cycle. Aborting" % [category, parent_category, ancestor],
+						NFPluginGameHandler._LogLevel.ERROR)
+			return false
+		visited.append(ancestor)
+		ancestor = _categories.get(ancestor, NFDictUtils.EMPTY).get("parent_key", &"")
+	
+	return true
 
 #endregion

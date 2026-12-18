@@ -160,6 +160,6 @@ func get_dialog() -> String:
 		if typeof(_format_args[key]) == TYPE_CALLABLE:
 			format_dict[key] = str(_format_args[key].call())
 		else:
-			format_dict[key] = key
+			format_dict[key] = _format_args[key]
 	
 	return _format_once(dialog, format_dict)
