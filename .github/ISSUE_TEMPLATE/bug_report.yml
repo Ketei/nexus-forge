@@ -1,0 +1,63 @@
+name: Bug Report
+description: Report a bug in Nexus Forge
+
+body:
+  - type: input
+    id: nf_version
+    attributes:
+      label: Nexus Forge version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: godot_version
+    attributes:
+      label: Godot version
+      placeholder: "4.4"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options:
+        - Discourse
+        - Blackboard
+        - Characters
+        - Species
+        - Stats / Skills / Traits
+        - Items
+        - Currencies
+        - Recipes
+        - Quests
+        - Phrases
+        - Utilities / Static Classes
+        - Exporter
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open...
+        2. Click...
+        3. See error
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output or logs
+      render: text
