@@ -467,3 +467,20 @@ static func overlaid_packed_string_array(target: PackedStringArray, overlay: Pac
 		if final_arr[idx] == match_val:
 			final_arr[idx] = overlay[idx]
 	return final_arr
+
+
+## Trims the front part of an array, similar to a resize but from the start
+## of the array. Might be slightly faster than using remove_at(0) or pop_front
+## on loops.
+static func trim_front(array: Array, count: int) -> void:
+	var size: int = array.size()
+	if count <= 0:
+		return
+	if size <= count:
+		array.clear()
+		return
+	
+	var remaining: int = size - count
+	for i: int in remaining:
+		array[i] = array[i + count]
+	array.resize(remaining)

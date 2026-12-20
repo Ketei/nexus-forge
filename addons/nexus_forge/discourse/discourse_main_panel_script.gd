@@ -65,7 +65,7 @@ const NODE_INFO: Dictionary[int, Dictionary] = {
 		"color": DIALOG_COLOR},
 	NFDialogParser.NodeTypes.COMPARATION: {
 		"name": "Comparison",
-		"color": DIALOG_COLOR},
+		"color": DATA_COLOR},
 	NFDialogParser.NodeTypes.EVENT: {
 		"name": "Event",
 		"color": DIALOG_COLOR},
@@ -1776,14 +1776,6 @@ func _on_conversation_changed(_arg = null) -> void:
 func _on_graph_editor_locale_changed(from: String, to: String) -> void:
 	if not from.is_empty():
 		discourse_graph_edit.update_localization_data(active_conversation, from)
-	
-	default_case_edt.clear()
-	search_case_ln_edt.text = ""
-	search_case_ln_edt.set_meta(&"current_search", "")
-	argument_opt_btn.clear()
-	
-	search_text_ln_edt.text = ""
-	search_text_ln_edt.set_meta(&"current_search", "")
 	
 	if to.is_empty():
 		return
@@ -4058,11 +4050,14 @@ func _reset_recent_popup_size() -> void:
 
 
 func add_to_recently_opened_files(file: String) -> void:
-	if _recently_opened_files.has(file):
-		var index: int = _recently_opened_files.find(file)
+	var index: int = _recently_opened_files.find(file)
+	if index != -1:
 		_recently_opened_files.remove_at(index)
-	elif RECENT_FILE_AMOUNT_MAX < _recently_opened_files.size():
-		_recently_opened_files.resize(RECENT_FILE_AMOUNT_MAX - 1)
+	var excess: int = _recently_opened_files.size() - (RECENT_FILE_AMOUNT_MAX - 1)
+	if 0 < excess:
+		NFArrayUtils.trim_front(
+				_recently_opened_files,
+				excess)
 	
 	_recently_opened_files.append(file)
 	

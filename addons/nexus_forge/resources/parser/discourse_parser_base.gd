@@ -2127,6 +2127,8 @@ func _unquote_arg(arg: String) -> String:
 				continue
 			if ch == "\"":
 				return arg
+		if escaped:
+			return arg
 		return inner.replace("\\\"", "\"").replace("\\\\", "\\")
 	
 	return arg
