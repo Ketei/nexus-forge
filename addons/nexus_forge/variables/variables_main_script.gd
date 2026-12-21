@@ -714,6 +714,7 @@ func _on_variable_dropped(origin_folder: String, variable: String, new_folder: S
 			rename_dialog.error_line_blacklist_word_msg = "Variable name already used"
 			
 			EditorInterface.popup_dialog_centered(rename_dialog)
+			rename_dialog.grab_text_focus()
 			rename_dialog.set_line_text(variable)
 			rename_dialog.select_all_text()
 			var rename_result: Array = await rename_dialog.dialog_finished

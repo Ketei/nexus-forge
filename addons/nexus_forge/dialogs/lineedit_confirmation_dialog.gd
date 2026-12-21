@@ -157,8 +157,8 @@ func set_line_text(text: String, caret_pos: int = -1) -> void:
 	_dialog_line.text = text
 	if not text.is_empty():
 		var len: int = text.length()
-		var real_index: int = clampi(caret_pos, -len, len - 1)
-		_dialog_line.caret_column = real_index
+		var real_index: int = clampi(caret_pos, -(len + 1), len)
+		_dialog_line.caret_column = posmod(real_index, len + 1)
 	if diff_text:
 		_on_text_changed(text)
 
