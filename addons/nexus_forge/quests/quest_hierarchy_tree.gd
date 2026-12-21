@@ -601,8 +601,7 @@ func _on_button_clicked(item: TreeItem, _column: int, id: int, mouse_button_inde
 			dialog.line_placeholder_text = "Stage ID"
 			for stage in item.get_children():
 				dialog.text_blacklist.append(stage.get_text(0))
-			add_child(dialog)
-			dialog.popup()
+			EditorInterface.popup_dialog_centered(dialog)
 			dialog.grab_text_focus()
 			
 			var result: Array = await dialog.dialog_finished
@@ -618,11 +617,9 @@ func _on_button_clicked(item: TreeItem, _column: int, id: int, mouse_button_inde
 			dialog.use_blacklist = true
 			dialog.title = "Create objective"
 			dialog.line_placeholder_text = "Objective ID"
-			#dialog.character_blacklist.append(" ")
 			for stage in item.get_children():
 				dialog.text_blacklist.append(stage.get_text(0))
-			add_child(dialog)
-			dialog.popup()
+			EditorInterface.popup_dialog_centered(dialog)
 			dialog.grab_text_focus()
 			
 			var result: Array = await dialog.dialog_finished
@@ -722,10 +719,9 @@ func _on_popup_id_pressed(id: int) -> void:
 			dialog.line_placeholder_text = "Stage ID" if type == ItemType.STAGE else "Objective ID"
 			for stage in target.get_parent().get_children():
 				dialog.text_blacklist.append(stage.get_text(0))
-			add_child(dialog)
-			dialog.set_line_text(new_id, new_id.length())
-			dialog.popup()
+			EditorInterface.popup_dialog_centered(dialog)
 			dialog.grab_text_focus()
+			dialog.set_line_text(new_id, new_id.length())
 			dialog.select_all_text()
 			
 			var result: Array = await dialog.dialog_finished

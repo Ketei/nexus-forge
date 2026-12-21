@@ -265,8 +265,7 @@ func _on_button_clicked(item: TreeItem, _column: int, id: int, mouse_button_inde
 		id_creator.text_blacklist.assign(get_all_species())
 		id_creator.title = "Create Subspecies"
 		id_creator.ok_button_text = "Create"
-		add_child(id_creator)
-		id_creator.show()
+		EditorInterface.popup_dialog_centered(id_creator)
 		id_creator.grab_text_focus()
 		
 		var result: Array = await id_creator.dialog_finished
