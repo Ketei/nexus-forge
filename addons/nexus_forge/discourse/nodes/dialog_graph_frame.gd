@@ -132,8 +132,8 @@ func _on_label_clicked(title_label: Label, title_edit: LineEdit) -> void:
 		return
 	title_label.visible = false
 	title_edit.visible = true
-	title_edit.grab_focus(true)
-	title_edit.edit(true)
+	title_edit.grab_focus()
+	title_edit.edit()
 	title_edit.text = title_label.text
 	title_edit.caret_column = title_edit.text.length()
 	title_edit.select_all()
