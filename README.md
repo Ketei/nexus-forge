@@ -16,7 +16,6 @@
 - [About](#about)
 - [Installation](#installation)
   - [Compatibilty](#compatibility)
-  - [Reserved Classes](#reserved-classes)
   - [Installation Steps](#installation-steps)
 - [Features](#features)
 - [Documentation](#documentation)
@@ -36,9 +35,6 @@ I hope this can help you build your games and improve your workflow as much as i
 
 * **Engine:** Godot Engine 4.4+
 * **Resolution:** The editor GUI is designed for a 1920x1080 resolution. Smaller resolutions are supported but will trigger scrollbars.
-
-### Reserved Classes
-Nexus Forge makes use of [several class names](https://https://github.com/Ketei/nexus-forge/wiki#reserved-class-names). Make sure you have them available before installing.
 
 ### Installation Steps
 > [!IMPORTANT]
