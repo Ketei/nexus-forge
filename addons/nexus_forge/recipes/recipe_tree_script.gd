@@ -18,6 +18,19 @@ func ready_plugin() -> void:
 	button_clicked.connect(_on_button_clicked)
 
 
+func _gui_input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	
+	if event is InputEventKey:
+		if event.echo or not event.pressed:
+			return
+		
+		if event.keycode == KEY_F2 and get_selected() != null:
+			edit_selected()
+			accept_event()
+
+
 func _on_button_clicked(item: TreeItem, _column: int, id: int, mouse_button_index: int) -> void:
 	if mouse_button_index != MOUSE_BUTTON_LEFT:
 		return

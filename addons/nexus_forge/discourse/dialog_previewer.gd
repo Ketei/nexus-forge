@@ -39,11 +39,12 @@ func _ready() -> void:
 		if cfg.has_section_key("Discourse", "active_scene"):
 			var path: String = cfg.get_value("Discourse", "active_scene", "")
 			var locale: String = cfg.get_value("Discourse", "target_locale", "")
+			var node: String = cfg.get_value("Discourse", "target_node", "")
 			empty_path = path.is_empty()
 			empty_locale = locale.is_empty()
 			if not empty_path and not empty_locale and FileAccess.file_exists(path):
 				success = true
-				load_dialog(path, locale)
+				load_dialog(path, locale, node)
 	
 	if success:
 		continue_btn.grab_focus()
@@ -176,9 +177,9 @@ func _on_dialog_finished() -> void:
 	events_text_edit.set_deferred("scroll_vertical", events_text_edit.get_v_scroll_bar().max_value)
 
 
-func load_dialog(dialog_path: String, locale: String) -> void:
+func load_dialog(dialog_path: String, locale: String, node: String = "") -> void:
 	NexusForge.Discourse.locale = locale
-	if NexusForge.Discourse.load_dialog(dialog_path):
+	if NexusForge.Discourse.load_dialog(dialog_path, StringName(node)):
 		events_text_edit.text += "[INFO] Dialog loaded: " + dialog_path + "\n"
 	else:
 		events_text_edit.text += "[ERROR] Dialog couldn't be loaded\n"

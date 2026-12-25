@@ -45,6 +45,19 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 	return {"type": "blackboard_item", "class": "variable", "item": item, "folder": current_folder}
 
 
+func _gui_input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	
+	if event is InputEventKey:
+		if event.echo or not event.pressed:
+			return
+		
+		if event.keycode == KEY_F2 and get_selected() != null and get_selected_column() == 0:
+			edit_selected()
+			accept_event()
+
+
 func _on_column_title_clicked(column: int, mouse_button_index: int) -> void:
 	if mouse_button_index != MOUSE_BUTTON_LEFT or sorting_column == column:
 		return

@@ -157,6 +157,7 @@ var localization_node_selected: DiscourseGraphNode = null
 var selected_phrase_format: String = ""
 var selected_phrase_index: int = -1
 
+var _selected_node: String = ""
 var _unsaved: bool = false:
 	set(u):
 		if active_conversation == null:
@@ -230,10 +231,11 @@ var _recently_opened_popup: PopupMenu = null
 
 @onready var no_dialog_label: Label = $MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/GraphPanel/NoDialogLbl
 @onready var discourse_graph_edit: GraphEdit = $MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/GraphPanel/DiscourseGraphEdit
-
 @onready var node_menu_btn: MenuButton = $MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/MenuPanel/MenuVBox/NodeMenuBtn
 @onready var save_btn: Button = $MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/MenuPanel/MenuVBox/SaveBtn
 @onready var play_current_dialog_btn: Button = $MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/MenuPanel/MenuVBox/PlayDialogBtn
+@onready var play_from_node_btn: Button = $MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/MenuPanel/MenuVBox/PlayFromNodeBtn
+
 @onready var close_localizer_btn: Button = $LocalizationContainer/MainSplitContainer/LeftSplitContainer/LocaleContainer/HeaderContainer/CloseLocalizerBtn
 @onready var snap_distance_spn_bx: SpinBox = $MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/MenuPanel/MenuVBox/SnapDistanceSpnBx
 @onready var dialog_scene_previewer: PanelContainer = $LocalizationContainer/MainSplitContainer/LeftSplitContainer/LocaleContainer/LocalePanel/DialogScenePreviewer
@@ -451,6 +453,7 @@ func ready_plugin(base_locale: String = "") -> void:
 	sort_nodes_btn.pressed.connect(_on_sort_nodes_pressed)
 	
 	play_current_dialog_btn.pressed.connect(_on_play_current_dialog_pressed)
+	play_from_node_btn.pressed.connect(_on_play_current_node_pressed)
 	
 	close_localizer_btn.icon = get_theme_icon("GuiClose", "EditorIcons")
 	
@@ -745,6 +748,8 @@ func ready_plugin(base_locale: String = "") -> void:
 	discourse_graph_edit.use_code_editor_requested.connect(_on_open_code_editor_graph_request)
 	discourse_graph_edit.browse_character_requested.connect(_on_open_character_browser_request)
 	
+	discourse_graph_edit.node_deselected.connect(_on_graph_node_deselected)
+	discourse_graph_edit.node_selected.connect(_on_graph_node_selected)
 	discourse_graph_edit.discourse_node_selected.connect(_on_discourse_node_selected)
 	discourse_graph_edit.nodes_moved.connect(_on_nodes_moved)
 	discourse_graph_edit.nodes_created.connect(_on_nodes_created_batch, CONNECT_DEFERRED)
@@ -1525,12 +1530,86 @@ func _on_discourse_node_selected(node_uuid: String) -> void:
 	discourse_nodes_tree.select_node(node_uuid)
 
 
+func _on_graph_node_selected(_node: Node) -> void:
+	var selected_nodes: Array = discourse_graph_edit.get_selected_graph_nodes(true)
+	
+	if selected_nodes.size() != 1:
+		_selected_node = ""
+		play_from_node_btn.disabled = true
+		return
+	
+	var node: DiscourseGraphNode = selected_nodes[0]
+	if node == null or not _is_playable_node(node.node_type):
+		_selected_node = ""
+		play_from_node_btn.disabled = true
+		return
+	
+	_selected_node = node.get_node_uuid()
+	play_from_node_btn.disabled = false
+	return
+
+
+func _on_graph_node_deselected(_node: Node) -> void:
+	if discourse_graph_edit.is_any_node_selected():
+		var selected_nodes: Array = discourse_graph_edit.get_selected_graph_nodes(true)
+		if 1 == selected_nodes.size():
+			var node: DiscourseGraphNode = selected_nodes[0]
+			if _is_playable_node(node.node_type):
+				_selected_node = node.get_node_uuid()
+				play_from_node_btn.disabled = false
+				return
+	
+	_selected_node = ""
+	play_from_node_btn.disabled = true
+
+
+func _is_playable_node(type: int) -> bool:
+	match type:
+		NFDialogParser.NodeTypes.ENTRY:
+			return true
+		NFDialogParser.NodeTypes.DIALOG:
+			return true
+		NFDialogParser.NodeTypes.CHOICES:
+			return true
+		NFDialogParser.NodeTypes.BRANCH:
+			return true
+		NFDialogParser.NodeTypes.EVENT:
+			return true
+		NFDialogParser.NodeTypes.MATCH:
+			return true
+		NFDialogParser.NodeTypes.PAUSE:
+			return true
+		NFDialogParser.NodeTypes.RANDOM:
+			return true
+		NFDialogParser.NodeTypes.SHORTCUT_IN:
+			return true
+		NFDialogParser.NodeTypes.SHORTCUT_OUT:
+			return true
+		NFDialogParser.NodeTypes.DIALOG_MERGE:
+			return true
+		NFDialogParser.NodeTypes.TRAVEL_TO:
+			return true
+		NFDialogParser.NodeTypes.TRAVEL_TARGET:
+			return true
+		_:
+			return false
+
+
 func _on_discourse_node_search_text_changed(text: String) -> void:
 	discourse_nodes_tree.search_for_node(text.strip_edges())
 
 
 func _on_discourse_node_activated(node_uuid: String) -> void:
-	discourse_graph_edit.focus_graph_node(node_uuid)
+	var node: DiscourseGraphNode = discourse_graph_edit.get_discourse_node(node_uuid)
+	if node != null:
+		var can_play: bool = _is_playable_node(node.node_type)
+		_selected_node = node_uuid
+		play_from_node_btn.disabled = not can_play
+	else:
+		_selected_node = ""
+		play_from_node_btn.disabled = true
+	
+	discourse_graph_edit.focus_graph_node(node_uuid, true, true)
 
 
 func _on_change_locale_group_pressed() -> void:
@@ -2584,6 +2663,47 @@ func _on_play_current_dialog_pressed() -> void:
 	
 	cfg.set_value("Discourse", "active_scene", res_path)
 	cfg.set_value("Discourse", "target_locale", current_locale)
+	cfg.set_value("Discourse", "target_node", "")
+	
+	if not DirAccess.dir_exists_absolute("user://nexus_forge/"):
+		DirAccess.make_dir_absolute("user://nexus_forge/")
+	
+	cfg.save("user://nexus_forge/discourse_settings.cfg")
+	if _open_files[resource_id]["unsaved"]:
+		save_dialog_resource(resource_id)
+	EditorInterface.play_custom_scene(scene_path)
+
+
+func _on_play_current_node_pressed() -> void:
+	if active_conversation == null or _selected_node.is_empty():
+		return
+	
+	var resource_id: int = active_conversation.get_instance_id()
+	var res_path: String = active_conversation.resource_path
+	var custom_scene: String = ProjectSettings.get_setting(NFPluginGameHandler.get_setting_path("discourse_custom_dialog_debug_scene"), "").strip_edges()
+	var scene_path: String = "res://addons/nexus_forge/discourse/dialog_previewer.tscn"
+	
+	if not custom_scene.is_empty() and FileAccess.file_exists(custom_scene):
+		scene_path = custom_scene
+	
+	if res_path.is_empty():
+		NFPluginGameHandler._log_msg(
+			"discourse - editor",
+			"Current dialog has no path.",
+			NFPluginGameHandler._LogLevel.ERROR)
+		return
+	
+	var cfg: ConfigFile = ConfigFile.new()
+	
+	if FileAccess.file_exists("user://nexus_forge/discourse_settings.cfg"):
+		cfg.load("user://nexus_forge/discourse_settings.cfg")
+	
+	var node: DiscourseGraphNode = null if _selected_node.is_empty() else discourse_graph_edit.get_discourse_node(_selected_node)
+	var node_id: String = "" if node == null else node.get_node_id()
+	
+	cfg.set_value("Discourse", "active_scene", res_path)
+	cfg.set_value("Discourse", "target_locale", current_locale)
+	cfg.set_value("Discourse", "target_node", node_id)
 	
 	if not DirAccess.dir_exists_absolute("user://nexus_forge/"):
 		DirAccess.make_dir_absolute("user://nexus_forge/")
@@ -2875,6 +2995,9 @@ func open_conversation(dialog_id: int) -> bool:
 	search_text_ln_edt.set_meta(&"current_search", "")
 	
 	node_search_ln_edt.text = ""
+	
+	_selected_node = ""
+	play_from_node_btn.disabled = true
 	
 	clear_cases()
 	clear_localized_keys()
@@ -5336,6 +5459,7 @@ func _on_nodes_removed(action: String, graph_nodes_data: Dictionary[String, Dict
 	undo.add_do_method(_do_remove_nodes.bind(action_data))
 	undo.add_undo_method(_undo_remove_nodes.bind(action_data))
 	undo.commit_action()
+	
 	_on_conversation_changed()
 
 
@@ -5346,10 +5470,14 @@ func _do_remove_nodes(action_data: Dictionary) -> void:
 	
 	discourse_graph_edit.remove_nodes(uuids_to_remove)
 	
-	for uuid in action_data["graph_nodes_data"]:
+	for uuid in uuids_to_remove:
 		discourse_nodes_tree.remove_dialog_node(uuid)
 		localization_nodes_tree.remove_node(uuid)
 		active_conversation.remove_node(uuid)
+	
+	if not _selected_node.is_empty() and action_data["graph_nodes_data"].has(_selected_node):
+		_selected_node = ""
+		play_from_node_btn.disabled = true
 
 
 func _undo_remove_nodes(action_data: Dictionary) -> void:

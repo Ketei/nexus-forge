@@ -118,6 +118,19 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 			get_path_to_folder(item))
 
 
+func _gui_input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	
+	if event is InputEventKey:
+		if event.echo or not event.pressed:
+			return
+		
+		if event.keycode == KEY_F2 and get_selected() != null:
+			edit_selected()
+			accept_event()
+
+
 func _is_item_child_of(item: TreeItem, parent: TreeItem) -> bool:
 	if item == parent:
 		return true

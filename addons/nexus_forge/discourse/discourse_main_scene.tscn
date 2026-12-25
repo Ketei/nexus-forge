@@ -13,6 +13,7 @@
 [ext_resource type="Script" uid="uid://bnwuk6bdi5hm5" path="res://addons/nexus_forge/discourse/issues_tree_script.gd" id="5_qsnsk"]
 [ext_resource type="Texture2D" uid="uid://bn6ggyqhhn03o" path="res://addons/nexus_forge/icons/dialog_plus.svg" id="6_nnanj"]
 [ext_resource type="Texture2D" uid="uid://cs028qrb244bx" path="res://addons/nexus_forge/icons/uncollapse_vertical_left.svg" id="6_rd8yp"]
+[ext_resource type="Texture2D" uid="uid://q1nfkxsdyow0" path="res://addons/nexus_forge/icons/play_node_icon.svg" id="6_ronv0"]
 [ext_resource type="Texture2D" uid="uid://cymtattv7iu68" path="res://addons/nexus_forge/icons/format_plus.svg" id="8_nnanj"]
 [ext_resource type="Texture2D" uid="uid://ml3oqkmlxlbq" path="res://addons/nexus_forge/icons/collapse_vertical_left.svg" id="10_d1wp1"]
 [ext_resource type="Texture2D" uid="uid://djfghegbsgg4f" path="res://addons/nexus_forge/icons/collapse_up.svg" id="17_ronv0"]
@@ -316,6 +317,18 @@ tooltip_text = "Play current dialog"
 theme_override_constants/icon_max_width = 24
 theme_override_styles/normal = SubResource("StyleBoxEmpty_qsnsk")
 disabled = true
+flat = true
+icon_alignment = 1
+
+[node name="PlayFromNodeBtn" type="Button" parent="MainSplitContainer/ActiveWindowSplit/DiscourseSplitContainer/DiscourseWindow/ContentVBox/MenuPanel/MenuVBox" unique_id=210247694]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+tooltip_text = "Play dialog from
+selected node"
+theme_override_constants/icon_max_width = 24
+theme_override_styles/normal = SubResource("StyleBoxEmpty_qsnsk")
+disabled = true
+icon = ExtResource("6_ronv0")
 flat = true
 icon_alignment = 1
 

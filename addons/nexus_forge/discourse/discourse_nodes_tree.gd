@@ -58,73 +58,6 @@ func ready_plugin() -> void:
 	context_menu.id_pressed.connect(_on_context_id_pressed)
 
 
-func _on_context_id_pressed(id: int) -> void:
-	var selected: TreeItem = get_selected()
-	
-	match id:
-		ContextMenuID.EDIT:
-			edit_selected.call_deferred(true)
-		ContextMenuID.FOCUS:
-			if selected.get_metadata(0)["is_node"]:
-				node_activated.emit(selected.get_metadata(0)["uuid"])
-		ContextMenuID.REMOVE:
-			if selected.get_metadata(0)["is_node"]:
-				return
-			
-			var metadata: Dictionary = selected.get_metadata(0)
-			var original_path: String = get_path_to_item(selected)
-			var original_index: int = selected.get_index()
-			var folder_id: int = metadata["id"]
-			var items_contained: Array[Dictionary] = []
-			for sub_item in selected.get_children():
-				var subitem_meta: Dictionary = sub_item.get_metadata(0)
-				var is_node: bool = subitem_meta["is_node"]
-				var data: Dictionary = {
-					"is_node": is_node,
-					"name": subitem_meta["name"]}
-				if is_node:
-					data["uuid"] = subitem_meta["uuid"]
-				else:
-					data["id"] = subitem_meta["id"]
-				items_contained.append(data)
-			
-			directory_erase_requested.emit(
-					original_path,
-					original_index,
-					folder_id,
-					items_contained)
-
-
-func remove_folder(folder_path: String) -> void:
-	var item: TreeItem = get_item_from_path(folder_path)
-	remove_folder_tree(item)
-
-
-func remove_folder_tree(folder: TreeItem) -> void:
-	if not is_instance_valid(folder) or not is_folder(folder):
-		return
-	folders.erase(folder.get_metadata(0)["id"])
-	var parent: TreeItem = folder.get_parent()
-	for sub_item in folder.get_children():
-		folder.remove_child(sub_item)
-		parent.add_child(sub_item)
-	folder.free()
-
-
-func _on_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
-	if mouse_button_index != MOUSE_BUTTON_RIGHT:
-		return
-	var item: TreeItem = get_selected()
-	context_menu.position = DisplayServer.mouse_get_position()
-	context_menu.set_item_disabled(
-			context_menu.get_item_index(ContextMenuID.FOCUS),
-			not item.get_metadata(0)["is_node"])
-	context_menu.set_item_disabled(
-			context_menu.get_item_index(ContextMenuID.REMOVE),
-			item.get_metadata(0)["is_node"])
-	context_menu.popup()
-
-
 func _drop_data(at_position: Vector2, data: Variant) -> void:
 	var dropped_item: TreeItem = data
 	var at_node: TreeItem = get_item_at_position(at_position)
@@ -208,6 +141,86 @@ func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
 		drop_mode_flags += DropModeFlags.DROP_MODE_ON_ITEM
 	
 	return belongs_to_tree(data)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	
+	if event is InputEventKey:
+		if event.echo or not event.pressed:
+			return
+		
+		if event.keycode == KEY_F2 and has_focus() and get_selected() != null:
+			edit_selected.call_deferred(true)
+			accept_event()
+
+
+func _on_context_id_pressed(id: int) -> void:
+	var selected: TreeItem = get_selected()
+	
+	match id:
+		ContextMenuID.EDIT:
+			edit_selected.call_deferred(true)
+		ContextMenuID.FOCUS:
+			if selected.get_metadata(0)["is_node"]:
+				node_activated.emit(selected.get_metadata(0)["uuid"])
+		ContextMenuID.REMOVE:
+			if selected.get_metadata(0)["is_node"]:
+				return
+			
+			var metadata: Dictionary = selected.get_metadata(0)
+			var original_path: String = get_path_to_item(selected)
+			var original_index: int = selected.get_index()
+			var folder_id: int = metadata["id"]
+			var items_contained: Array[Dictionary] = []
+			for sub_item in selected.get_children():
+				var subitem_meta: Dictionary = sub_item.get_metadata(0)
+				var is_node: bool = subitem_meta["is_node"]
+				var data: Dictionary = {
+					"is_node": is_node,
+					"name": subitem_meta["name"]}
+				if is_node:
+					data["uuid"] = subitem_meta["uuid"]
+				else:
+					data["id"] = subitem_meta["id"]
+				items_contained.append(data)
+			
+			directory_erase_requested.emit(
+					original_path,
+					original_index,
+					folder_id,
+					items_contained)
+
+
+func remove_folder(folder_path: String) -> void:
+	var item: TreeItem = get_item_from_path(folder_path)
+	remove_folder_tree(item)
+
+
+func remove_folder_tree(folder: TreeItem) -> void:
+	if not is_instance_valid(folder) or not is_folder(folder):
+		return
+	folders.erase(folder.get_metadata(0)["id"])
+	var parent: TreeItem = folder.get_parent()
+	for sub_item in folder.get_children():
+		folder.remove_child(sub_item)
+		parent.add_child(sub_item)
+	folder.free()
+
+
+func _on_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
+	if mouse_button_index != MOUSE_BUTTON_RIGHT:
+		return
+	var item: TreeItem = get_selected()
+	context_menu.position = DisplayServer.mouse_get_position()
+	context_menu.set_item_disabled(
+			context_menu.get_item_index(ContextMenuID.FOCUS),
+			not item.get_metadata(0)["is_node"])
+	context_menu.set_item_disabled(
+			context_menu.get_item_index(ContextMenuID.REMOVE),
+			item.get_metadata(0)["is_node"])
+	context_menu.popup()
 
 
 func _node_contains(parent: TreeItem, child: TreeItem) -> bool:

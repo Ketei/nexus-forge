@@ -80,7 +80,11 @@ func _gui_input(event: InputEvent) -> void:
 		if event.echo or not event.pressed:
 			return
 		
-		if event.keycode == KEY_DELETE:
+		if event.keycode == KEY_F2:
+			if get_selected() != null:
+				edit_selected()
+				accept_event()
+		elif event.keycode == KEY_DELETE:
 			var selected: TreeItem = get_selected()
 			
 			accept_event()

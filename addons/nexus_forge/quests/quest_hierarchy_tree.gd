@@ -157,6 +157,19 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 			objective_moved.emit(item_id, origin_stage_id, original_index, new_stage_id, new_index)
 
 
+func _gui_input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	
+	if event is InputEventKey:
+		if event.echo or not event.pressed:
+			return
+		
+		if event.keycode == KEY_F2 and get_selected() != null:
+			edit_selected()
+			accept_event()
+
+
 func erase_stage(stage_id: StringName) -> void:
 	var stage: TreeItem = get_stage(stage_id)
 	if stage != null:

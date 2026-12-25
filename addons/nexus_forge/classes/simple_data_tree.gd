@@ -119,6 +119,19 @@ func ready_plugin() -> void:
 		mn.id_pressed.connect(_on_compact_menu_id_pressed)
 
 
+func _gui_input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	
+	if event is InputEventKey:
+		if event.echo or not event.pressed:
+			return
+		
+		if event.keycode == KEY_F2 and get_selected() != null and get_selected_column() == 0:
+			edit_selected()
+			accept_event()
+
+
 func has_undo() -> bool:
 	return _undo != null
 

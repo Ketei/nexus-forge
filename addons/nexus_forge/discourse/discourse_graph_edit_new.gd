@@ -1068,6 +1068,13 @@ func clear_dialog_nodes(recreate_entry: bool = true) -> void:
 
 #region Selectors
 
+func is_any_node_selected() -> bool:
+	for node:DiscourseGraphNode in graph_nodes.values():
+		if node.selected:
+			return true
+	return false
+
+
 func get_selected_graph_nodes(include_start: bool = false) -> Array[DiscourseGraphNode]:
 	var selected_nodes: Array[DiscourseGraphNode] = []
 	for node:DiscourseGraphNode in graph_nodes.values():
@@ -1861,7 +1868,7 @@ func _on_connection_from_empty(to_node: StringName, to_port: int, release_positi
 	show_connection_popup_at(get_global_mouse_position())
 
 
-func _on_node_selected(node: GraphElement) -> void:
+func _on_node_selected(node: Node) -> void:
 	if node is DiscourseGraphNode:
 		if 1 == get_selected_graph_nodes(true).size():
 			discourse_node_selected.emit(node.get_node_uuid())
@@ -1972,11 +1979,15 @@ func stop_focus_animation() -> void:
 
 
 ## Focuses the child node in the graph node.
-func focus_graph_node(node_uuid: String, animate: bool = true) -> void:
+func focus_graph_node(node_uuid: String, animate: bool = true, select: bool = false) -> void:
 	var node: DiscourseGraphNode = graph_nodes.get(node_uuid)
 	
 	if node == null:
 		return
+	
+	if select:
+		deselect_all_elements()
+		node.selected = true
 	
 	if focus_tween != null:
 		stop_focus_animation()

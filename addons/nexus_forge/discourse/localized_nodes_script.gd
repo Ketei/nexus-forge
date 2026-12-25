@@ -50,6 +50,56 @@ func ready_plugin() -> void:
 	item_edited.connect(_on_node_edited)
 	button_clicked.connect(_on_button_clicked)
 	item_activated.connect(_on_item_activated)
+	item_collapsed.connect(_on_item_collapsed, CONNECT_DEFERRED)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	
+	if event is InputEventKey:
+		if event.echo or not event.pressed:
+			return
+		
+		if event.keycode == KEY_F2:
+			var selected: TreeItem = get_selected()
+			if selected != null and selected.get_parent() != get_root():
+				edit_selected(true)
+				accept_event()
+
+
+func _on_item_collapsed(item: TreeItem) -> void:
+	if item.collapsed:
+		return
+	var selected: TreeItem = get_selected()
+	if selected == null:
+		return
+	
+	if _is_descendant(selected, item) and _is_tree_hierarchy_uncollapsed(selected):
+		set_selected(selected, 0)
+		queue_redraw()
+
+
+func _is_tree_hierarchy_uncollapsed(item: TreeItem) -> bool:
+	if item == null:
+		return false
+	
+	var parent: TreeItem = item.get_parent()
+	while parent != null:
+		if parent.collapsed:
+			return false
+		parent = parent.get_parent()
+	
+	return true
+
+
+func _is_descendant(target: TreeItem, ancestor: TreeItem) -> bool:
+	var parent: TreeItem = target.get_parent()
+	while parent != null:
+		if parent == ancestor:
+			return true
+		parent = parent.get_parent()
+	return false
 
 
 func _on_button_clicked(item: TreeItem, _column: int, id: int, _mouse_button_index: int) -> void:
