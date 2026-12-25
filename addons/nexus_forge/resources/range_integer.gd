@@ -1,3 +1,4 @@
+@tool
 @icon("res://addons/nexus_forge/icons/range_int.svg")
 class_name NFRangeInt
 extends NFValueRange

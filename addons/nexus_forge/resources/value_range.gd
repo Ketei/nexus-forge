@@ -1,3 +1,4 @@
+@tool
 class_name NFValueRange
 extends Resource
 ## Base class of [NFRangeFloat] and [NFRangeInt].

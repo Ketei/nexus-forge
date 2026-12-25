@@ -240,11 +240,14 @@ func select_item(item_id: StringName, emit_selected: bool = false) -> void:
 			for item in slice:
 				root.add_child(item)
 			_current_page_index = page
-	
+		set_block_signals(true)
 		target.select(0)
+		set_block_signals(false)
 		scroll_to_item.call_deferred(target)
 	else:
+		set_block_signals(true)
 		target.select(0)
+		set_block_signals(false)
 		scroll_to_item.call_deferred(target)
 	
 	if emit_selected:

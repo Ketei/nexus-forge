@@ -328,7 +328,9 @@ func select_species(species_id: StringName, emit_select: bool) -> void:
 	if not _species_trees.has(species_id):
 		return
 	var target: TreeItem = _species_trees[species_id]
+	set_block_signals(true)
 	target.select(0)
+	set_block_signals(false)
 	scroll_to_item.call_deferred(target)
 	
 	if emit_select:

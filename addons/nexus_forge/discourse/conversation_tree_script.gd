@@ -90,7 +90,9 @@ func select_conversation(conversation_id: int, emit_select: bool = true) -> void
 		return
 	
 	active_conversation_item = item
+	set_block_signals(true)
 	item.select(0)
+	set_block_signals(false)
 	if emit_select:
 		conversation_selected.emit(conversation_id)
 

@@ -1,3 +1,4 @@
+@tool
 @icon("res://addons/nexus_forge/icons/range_float.svg")
 class_name NFRangeFloat
 extends NFValueRange

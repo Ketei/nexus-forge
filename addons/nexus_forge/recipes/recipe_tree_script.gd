@@ -114,7 +114,9 @@ func update_recipe_id(from: StringName, to: StringName) -> void:
 func select_recipe(recipe_id: StringName, emit_selected: bool) -> bool:
 	for item in get_root().get_children():
 		if item.get_metadata(0) == recipe_id:
+			set_block_signals(true)
 			item.select(0)
+			set_block_signals(false)
 			scroll_to_item.call_deferred(item)
 			if emit_selected:
 				recipe_selected.emit(recipe_id)

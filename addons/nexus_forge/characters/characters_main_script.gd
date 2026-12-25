@@ -674,7 +674,8 @@ func _on_character_menu_id_pressed(id: int) -> void:
 
 
 func _on_import_species_data_pressed() -> void:
-	import_species_data_pressed.emit()
+	if -1 < species_option_button.selected:
+		import_species_data_pressed.emit()
 
 
 func _do_update_attributes(attribute_data: Dictionary) -> void:
@@ -761,7 +762,7 @@ func set_ui_enabled(enabled: bool) -> void:
 	add_char_bool_button.disabled = disabled
 	add_char_string_button.disabled = disabled
 	add_dict_button.disabled = disabled
-	load_species_data_btn.disabled = species_option_button.disabled
+	load_species_data_btn.disabled = species_option_button.disabled or species_option_button.selected < 0
 	character_data_tree.enabled = enabled
 	
 	for item in char_stats_container.get_children():
@@ -1064,6 +1065,7 @@ func select_species(type: StringName) -> void:
 	
 	species_option_button.select(-1)
 	species_option_button.set_meta(&"prev_selected", &"")
+	load_species_data_btn.disabled = true
 
 
 func select_gender(gender: int) -> void:
@@ -1769,6 +1771,8 @@ func _on_dropbox_index_selected(index: int, box: OptionButton) -> void:
 		undo.add_undo_method(select_gender.bind(prev))
 		undo.commit_action(false)
 	elif box == species_option_button:
+		if box.disabled and -1 < index:
+			box.disabled = false
 		var current: StringName = box.get_item_metadata(index)
 		var prev: StringName = box.get_meta(&"prev_selected", &"")
 		box.set_meta(&"prev_selected", current)

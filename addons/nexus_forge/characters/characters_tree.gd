@@ -44,7 +44,9 @@ func clear_characters() -> void:
 func select_character(resource_id: int, emit_selected: bool = true) -> void:
 	for item in root.get_children():
 		if item.get_metadata(0)["id"] == resource_id:
+			set_block_signals(true)
 			item.select(0)
+			set_block_signals(false)
 			scroll_to_item.call_deferred(item)
 			if emit_selected:
 				character_selected.emit(resource_id)

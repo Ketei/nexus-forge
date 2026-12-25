@@ -303,7 +303,9 @@ func set_entry_stage(stage_id: StringName) -> void:
 
 
 func select_quest(emit_select: bool = true) -> void:
+	set_block_signals(true)
 	root.select(0)
+	set_block_signals(false)
 	scroll_to_item.call_deferred(root)
 	if emit_select:
 		quest_selected.emit()
@@ -393,7 +395,9 @@ func add_stage(stage_id: String, index: int = -1, select: bool = false) -> TreeI
 func select_stage(stage_id: StringName, emit_select: bool = true) -> void:
 	for item in root.get_children():
 		if item.get_metadata(0)["id"] == stage_id:
+			set_block_signals(true)
 			item.select(0)
+			set_block_signals(false)
 			scroll_to_item.call_deferred(item)
 			if emit_select:
 				stage_selected.emit(stage_id)
