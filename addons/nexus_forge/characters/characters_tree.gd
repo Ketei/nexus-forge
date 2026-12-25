@@ -12,7 +12,7 @@ func ready_plugin() -> void:
 	root = create_item()
 	
 	button_clicked.connect(_on_button_clicked)
-	item_mouse_selected.connect(_on_item_mouse_selected)
+	item_selected.connect(_on_item_selected, CONNECT_DEFERRED)
 
 
 func _on_button_clicked(item: TreeItem, _column: int, id: int, mouse_button_index: int) -> void:
@@ -24,7 +24,7 @@ func _on_button_clicked(item: TreeItem, _column: int, id: int, mouse_button_inde
 		character_closed.emit(meta["id"])
 
 
-func _on_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
+func _on_item_selected() -> void:
 	var data: Dictionary = get_selected().get_metadata(0)
 	character_selected.emit(data["id"])
 

@@ -13,7 +13,7 @@ var current_search: String = ""
 func ready_plugin() -> void:
 	create_item()
 	
-	item_mouse_selected.connect(_on_item_mouse_selected)
+	item_selected.connect(_on_item_selected, CONNECT_DEFERRED)
 	item_edited.connect(_on_item_edited)
 	button_clicked.connect(_on_button_clicked)
 
@@ -59,7 +59,7 @@ func _on_item_edited() -> void:
 	recipe_id_changed.emit(old_id, new_id)
 
 
-func _on_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
+func _on_item_selected() -> void:
 	recipe_selected.emit(
 			get_selected().get_metadata(0))
 

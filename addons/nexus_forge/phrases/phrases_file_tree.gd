@@ -9,10 +9,10 @@ signal map_resource_selected(map: int)
 func ready_plugin() -> void:
 	create_item()
 	button_clicked.connect(_on_button_clicked)
-	item_mouse_selected.connect(_on_resource_selected)
+	item_selected.connect(_on_item_selected, CONNECT_DEFERRED)
 
 
-func _on_resource_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
+func _on_item_selected() -> void:
 	map_resource_selected.emit(
 			get_selected().get_metadata(0)["id"])
 

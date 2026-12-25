@@ -51,6 +51,7 @@ func ready_plugin() -> void:
 	create_item()
 	
 	item_edited.connect(_on_item_edited)
+	item_selected.connect(_on_item_selected, CONNECT_DEFERRED)
 	item_mouse_selected.connect(_on_item_mouse_selected, CONNECT_DEFERRED)
 	button_clicked.connect(_on_button_clicked)
 	_races_menu.id_pressed.connect(_on_popup_id_pressed)
@@ -226,18 +227,21 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 
 
 func _on_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
+	if mouse_button_index != MOUSE_BUTTON_RIGHT:
+		return
+	
 	var selected: TreeItem = get_selected()
-	
-	if mouse_button_index == MOUSE_BUTTON_RIGHT:
-		_races_menu.set_item_disabled(0, selected.get_metadata(0)["is_pointer"])
-		_races_menu.set_item_text(
-			2,
-			"Dehybridize" if selected.get_metadata(0)["is_pointer"] else "Remove Species")
-		_popup_pos = mouse_position
-		_races_menu.position = DisplayServer.mouse_get_position()
-		_races_menu.popup()
-	
-	species_selected.emit(selected.get_metadata(0)["id"])
+	_races_menu.set_item_disabled(0, selected.get_metadata(0)["is_pointer"])
+	_races_menu.set_item_text(
+		2,
+		"Dehybridize" if selected.get_metadata(0)["is_pointer"] else "Remove Species")
+	_popup_pos = mouse_position
+	_races_menu.position = DisplayServer.mouse_get_position()
+	_races_menu.popup()
+
+
+func _on_item_selected() -> void:
+	species_selected.emit(get_selected().get_metadata(0)["id"])
 
 
 func _on_item_edited() -> void:

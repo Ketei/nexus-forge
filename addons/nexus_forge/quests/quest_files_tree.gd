@@ -9,7 +9,7 @@ signal quest_close_pressed(quest_id: int)
 func ready_plugin() -> void:
 	create_item()
 	
-	item_mouse_selected.connect(_on_item_mouse_selected)
+	item_selected.connect(_on_item_selected, CONNECT_DEFERRED)
 	button_clicked.connect(_on_button_clicked)
 
 
@@ -124,11 +124,8 @@ func search_for(text: String) -> void:
 		item.visible = empty or item.get_metadata(0)["path"].containsn(text)
 
 
-func _on_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
-	if mouse_button_index != MOUSE_BUTTON_LEFT:
-		return
+func _on_item_selected() -> void:
 	var selected: TreeItem = get_selected()
-	
 	quest_selected.emit(selected.get_metadata(0)["id"])
 
 

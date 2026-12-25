@@ -36,7 +36,7 @@ var _search_category_query: String = ""
 func ready_plugin() -> void:
 	create_item()
 	
-	item_mouse_selected.connect(_on_item_mouse_selected)
+	item_selected.connect(_on_item_selected, CONNECT_DEFERRED)
 	item_edited.connect(_on_item_edited)
 	button_clicked.connect(_on_button_clicked)
 
@@ -54,10 +54,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
-func _on_item_mouse_selected(mouse_position: Vector2, mouse_button_index: int) -> void:
-	if mouse_button_index != MOUSE_BUTTON_LEFT:
-		return
-	
+func _on_item_selected() -> void:
 	var item: TreeItem = get_selected()
 	_active_item = item.get_metadata(0)["id"]
 	item_id_selected.emit(_active_item)

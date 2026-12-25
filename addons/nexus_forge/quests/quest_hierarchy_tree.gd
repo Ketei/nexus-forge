@@ -61,6 +61,7 @@ func ready_plugin() -> void:
 	quest_popup.add_item("Set as entry", PopupItemID.SET_ENTRY)
 	quest_popup.id_pressed.connect(_on_popup_id_pressed)
 	
+	item_selected.connect(_on_item_selected, CONNECT_DEFERRED)
 	item_mouse_selected.connect(_on_item_clicked)
 	button_clicked.connect(_on_button_clicked)
 	item_edited.connect(_on_item_edited)
@@ -649,19 +650,11 @@ func _sort_tree_alphabetically(a: TreeItem, b: TreeItem) -> bool:
 
 
 func _on_item_clicked(mouse_position: Vector2, mouse_button_index: int) -> void:
-	var selected: TreeItem = get_selected()
-	
-	match selected.get_metadata(0)["type"]:
-		ItemType.QUEST:
-			quest_selected.emit()
-		ItemType.STAGE:
-			stage_selected.emit(selected.get_metadata(0)["id"])
-		ItemType.OBJECTIVE:
-			objective_selected.emit(selected.get_parent().get_metadata(0)["id"], selected.get_metadata(0)["id"])
-	
 	if mouse_button_index != MOUSE_BUTTON_RIGHT:
 		return
-		
+	
+	var selected: TreeItem = get_selected()
+	
 	right_position = mouse_position
 	var add_text: String = "Add"
 	
@@ -686,6 +679,20 @@ func _on_item_clicked(mouse_position: Vector2, mouse_button_index: int) -> void:
 		selected.get_metadata(0)["type"] == ItemType.QUEST)
 	
 	quest_popup.popup()
+
+
+func _on_item_selected() -> void:
+	var selected: TreeItem = get_selected()
+	
+	match selected.get_metadata(0)["type"]:
+		ItemType.QUEST:
+			quest_selected.emit()
+		ItemType.STAGE:
+			stage_selected.emit(selected.get_metadata(0)["id"])
+		ItemType.OBJECTIVE:
+			objective_selected.emit(
+					selected.get_parent().get_metadata(0)["id"],
+					selected.get_metadata(0)["id"])
 
 
 func _on_popup_id_pressed(id: int) -> void:
