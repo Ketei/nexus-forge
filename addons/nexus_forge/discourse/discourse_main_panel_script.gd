@@ -149,6 +149,16 @@ const NODE_INFO: Dictionary[int, Dictionary] = {
 		"color": RESOURCE_COLOR}
 }
 
+const CUSTOM_NODES: Array[Dictionary] = [
+	#{
+		#"display": "Custom Node",
+		#"tooltip": "Creates Frame", # Optional
+		#"id": NFDialogParser.NodeTypes.COMMENT, # ID from that ENUM
+		#"icon": "res://addons/nexus_forge/icons/add_character_icon.svg", # Optional
+		#"script": "res://addons/nexus_forge/discourse/nodes/end_node.gd",
+	#}
+]
+
 var active_conversation: EditorDiscourseDialog = null
 var previous_conversation: int = 0
 
@@ -421,6 +431,69 @@ func ready_plugin(base_locale: String = "") -> void:
 		"Settings",
 		setting_submenu,
 		100)
+	
+	if not CUSTOM_NODES.is_empty():
+		var custom_nodes_paths: Dictionary[int, String] = {}
+		
+		var customs_submenu: PopupMenu = PopupMenu.new()
+		var ids: Dictionary[int, Dictionary] = {}
+		
+		for item in CUSTOM_NODES:
+			var display_data: Variant = item.get("display", "[MISSING DISPLAY]")
+			var display: String = display_data if display_data is String else "[MISSING DISPLAY]"
+			var is_separator: bool = item.get("separator", false)
+			if is_separator:
+				customs_submenu.add_separator(display)
+				continue
+			
+			var id_data: Variant = item.get("id")
+			var script_data: Variant = item.get("script")
+			if id_data is not int or script_data is not String:
+				continue
+			
+			var id: int = id_data
+			var string_path: String = script_data
+			if ids.has(id) or not ResourceLoader.exists(string_path):
+				continue
+			
+			var node_test: Variant = load(string_path)
+			if node_test is not Script or node_test.get_base_script() != DiscourseGraphNode:
+				continue
+			
+			var tooltip_data: Variant = item.get("tooltip")
+			var icon_path_data: Variant = item.get("icon")
+			
+			var tooltip: String = tooltip_data if tooltip_data is String else ""
+			var icon_path: String = icon_path_data if icon_path_data is String else ""
+			var item_added: bool = false
+			if not icon_path.is_empty():
+				var icon_data: Variant = load(icon_path)
+				if icon_data is Texture2D:
+					customs_submenu.add_icon_item(
+							icon_data,
+							display,
+							id)
+					item_added = true
+			if not item_added:
+				customs_submenu.add_item(
+						display,
+						id)
+			
+			if not tooltip.is_empty():
+				customs_submenu.set_item_tooltip(-1, tooltip)
+			
+			custom_nodes_paths[id] = string_path
+		
+		if customs_submenu.item_count == 0:
+			customs_submenu.free()
+		else:
+			discourse_graph_edit._custom_nodes = custom_nodes_paths
+			node_popup.add_submenu_node_item(
+					"Custom",
+					customs_submenu,
+					100)
+			customs_submenu.id_pressed.connect(_on_create_dialog_id_pressed)
+	
 	node_popup.add_separator()
 	node_popup.add_icon_item(load("res://addons/nexus_forge/icons/comment_icon.svg"), "Comment", DiscourseGraphNode.DialogueNodeType.COMMENT)
 	node_popup.set_item_tooltip(-1, "An editor-only note")
@@ -2407,8 +2480,8 @@ func _on_conversation_selected(dialog_id: int) -> void:
 	if active_conversation != null:
 		save_current_dialog_to_memory()
 	
-	if open_conversation(dialog_id): # Resaving Needed
-		conversation_tree.active_unsaved = true
+	if open_conversation(dialog_id):
+		_unsaved = true
 
 
 func clear_localized_options() -> void:

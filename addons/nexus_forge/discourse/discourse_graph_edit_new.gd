@@ -78,6 +78,7 @@ const ConnectionType = DiscourseGraphNode.SlotConnectionType
 const PortFlow = DiscourseGraphNode.PortMode
 
 var _default_node_names: Dictionary[int, String] = {}
+var _custom_nodes: Dictionary[int, String] = {}
 
 # Dictionary with data about compatible nodes. Could be a const
 @onready var compatible_connections: Dictionary = {
@@ -614,6 +615,8 @@ func new_dialog_node(node_type: DialogNodes, uuid: String = "") -> DiscourseGrap
 			created_node.id_changed.connect(travel_node_target_id_changed.emit)
 		DialogNodes.TRAVEL_BACK:
 			created_node = preload("res://addons/nexus_forge/discourse/nodes/travel_back_node.gd").new(uuid)
+		_:
+			created_node = load(_custom_nodes[node_type]).new(uuid)
 	
 	created_node.node_updated.connect(dialog_changed.emit, CONNECT_DEFERRED)
 	created_node.disconnect_requested.connect(_on_disconnection_request, CONNECT_DEFERRED)
