@@ -236,7 +236,6 @@ func load_method(method_id: String) -> void:
 		var new_type_color: String = ""
 		var compatible: bool = false
 		var new_icon: Texture2D = null
-		
 		match new_data_type:
 			TYPE_INT:
 				new_port_type = SlotConnectionType.VAR_INT
@@ -288,6 +287,8 @@ func load_method(method_id: String) -> void:
 		
 		# If the types don't match we assign the type, change the color and icon.
 		if current_input_type != new_port_type:
+			var arg_id: StringName = StringName("argument_" + str(arg_idx + 1))
+			set_input_connection_icon(arg_id, new_icon)
 			set_slot_color_left.call_deferred(arg_idx + 1, COLORS[new_type_color])
 			set_slot_type_left.call_deferred(arg_idx + 1, new_port_type)
 	
