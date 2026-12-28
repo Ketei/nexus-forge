@@ -1,4 +1,5 @@
 @tool
+class_name NFDiscourseGraphEdit
 extends GraphEdit
 
 # Emmited when a node is created.
@@ -619,7 +620,7 @@ func new_dialog_node(node_type: DialogNodes, uuid: String = "") -> DiscourseGrap
 			created_node = load(_custom_nodes[node_type]).new(uuid)
 	
 	created_node.node_updated.connect(dialog_changed.emit, CONNECT_DEFERRED)
-	created_node.disconnect_requested.connect(_on_disconnection_request, CONNECT_DEFERRED)
+	#created_node.disconnect_requested.connect(_on_disconnection_request, CONNECT_DEFERRED)
 	created_node.close_requested.connect(_close_requested, CONNECT_DEFERRED)
 	created_node.duplicate_requested.connect(_on_duplicate_node_button_pressed, CONNECT_DEFERRED)
 	created_node.localize_node_toggled.connect(_on_localize_node_toggled, CONNECT_DEFERRED)
@@ -674,6 +675,7 @@ func get_unique_node_name(desired: String, type: DialogNodes, skip_uuid: String 
 
 func spawn_node(node_type: DialogNodes, uuid: String = "", data: Dictionary = {}) -> DiscourseGraphNode:
 	var new_node: DiscourseGraphNode = new_dialog_node(node_type, uuid)
+	new_node._parent_graph = self
 	if not data.is_empty():
 		var overwrite_data: Dictionary = new_node._get_node_data()
 		overwrite_data.merge(data, true)
@@ -915,6 +917,7 @@ func remove_node(node_uuid: String) -> void:
 	var target: DiscourseGraphNode = graph_nodes[node_uuid]
 	
 	disconnect_all_node_connections(node_uuid)
+	target._parent_graph = null
 	
 	match target.node_type:
 		DialogNodes.CALLABLE, DialogNodes.CALLABLE_RETURN:
@@ -998,8 +1001,9 @@ func remove_nodes(node_uuids: Array[String]) -> void:
 	
 	for node_uuid in status_data:
 		var target: DiscourseGraphNode = graph_nodes[node_uuid]
-	
+		
 		disconnect_all_node_connections(node_uuid)
+		target._parent_graph = null
 		
 		match target.node_type:
 			DialogNodes.CALLABLE, DialogNodes.CALLABLE_RETURN:
@@ -1958,9 +1962,9 @@ func _close_requested(node: DiscourseGraphNode) -> void:
 	nodes_removed.emit("remove", node_data)
 
 
-func _on_disconnection_request(from_node_uuid: String, from_port: int, to_node_uuid: String, to_port: int, caller: DiscourseGraphNode) -> void:
+func _disconnect_called_by_node(from_node_uuid: String, from_port: int, to_node_uuid: String, to_port: int) -> void:
 	disconnect_discourse_nodes(from_node_uuid, from_port, to_node_uuid, to_port)
-	caller.node_disconnected.emit()
+	#caller.node_disconnected.emit()
 	# I don't think this is required as this is only done when a node state
 	# changes and that's already handled by other methods.
 	#node_disconnected.emit(from_node_uuid, from_port, to_node_uuid, to_port)

@@ -48,7 +48,7 @@ func _post_init() -> void:
 	else:
 		signals_node.select(0)
 		signals_node.set_meta(&"old_value", signals_node.get_item_metadata(0))
-		await load_signal(signals_node.get_item_metadata(0))
+		load_signal(signals_node.get_item_metadata(0))
 	
 	signals_node.item_selected.connect(_on_signal_selected)
 
@@ -99,7 +99,7 @@ func _set_node_data(data: Dictionary) -> void:
 	if typeof(signal_data) != TYPE_STRING:
 		return
 	
-	if await set_signal(signal_data):
+	if set_signal(signal_data):
 		signals_node.set_meta(&"old_value", signal_data)
 
 
@@ -125,7 +125,7 @@ func _on_signal_selected(idx: int) -> void:
 		"metadata": {
 			"signal": old_value,
 			"arguments": get_signal_arguments()}}
-	await load_signal(signal_id)
+	load_signal(signal_id)
 	var new_state: Dictionary = {
 		"metadata": {
 			"signal": signal_id,
@@ -143,7 +143,7 @@ func reload_signals(reload_api: bool = true) -> void:
 	
 	if available_signals.is_empty():
 		signals_node.clear()
-		await clear_input_args()
+		clear_input_args()
 		signals_node.disabled = true
 		signals_node.set_meta(&"old_value", "")
 		return
@@ -169,12 +169,12 @@ func reload_signals(reload_api: bool = true) -> void:
 	if new_idx == -1:
 		signals_node.select(0)
 		signals_node.set_meta(&"old_value", signals_node.get_item_metadata(0))
-		await load_signal(signals_node.get_item_metadata(0))
+		load_signal(signals_node.get_item_metadata(0))
 		node_updated.emit()
 		return
 	else:
 		signals_node.select(new_idx)
-		await load_signal(current_signal)
+		load_signal(current_signal)
 
 
 func set_signal(signal_id: String) -> bool:
@@ -185,7 +185,7 @@ func set_signal(signal_id: String) -> bool:
 		if signals_node.get_item_metadata(idx) == signal_id:
 			signals_node.select(idx)
 			signals_node.set_meta(&"old_value", signal_id)
-			await load_signal(signal_id)
+			load_signal(signal_id)
 			return true
 	
 	return false
@@ -258,7 +258,6 @@ func load_signal(signal_id: String) -> void:
 			
 			if not compatible: # If it isn't compatible we disconnect it.
 				disconnect_port(PortMode.INPUT, arg_idx)
-				await node_disconnected
 		
 		get_index_field(arg_idx + 1).text = new_arg["name"].capitalize()
 		
@@ -273,7 +272,7 @@ func load_signal(signal_id: String) -> void:
 		fields_to_remove.append(field_id)
 	
 	if not fields_to_remove.is_empty():
-		await remove_fields(fields_to_remove)
+		remove_fields(fields_to_remove)
 		_reset_height.call_deferred()
 
 

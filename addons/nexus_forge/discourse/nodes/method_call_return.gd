@@ -8,6 +8,7 @@ static var available_methods: Dictionary[String, Dictionary] = {}
 
 var methods_node: OptionButton
 
+
 static func _static_init() -> void:
 	available_methods = get_user_methods()
 
@@ -52,6 +53,7 @@ func _post_init() -> void:
 		var method: String = methods_node.get_item_metadata(0)
 		methods_node.select(0)
 		methods_node.set_meta(&"old_value", method)
+		
 		load_method(methods_node.get_item_metadata(0))
 	
 	methods_node.item_selected.connect(_on_method_selected)
@@ -63,6 +65,7 @@ func _ready() -> void:
 	
 	for arg_port in range(get_child_count() - 1):
 		var id: StringName = StringName("argument_" + str(arg_port + 1))
+		
 		match get_input_port_type(arg_port):
 			SlotConnectionType.VAR_INT:
 				set_input_connection_icon(id, get_theme_icon("int", "EditorIcons"))
@@ -138,7 +141,7 @@ func _on_method_selected(idx: int) -> void:
 			"arguments": old_inputs,
 			"method": prev_id}}
 	
-	await load_method(id)
+	load_method(id)
 	methods_node.set_meta(&"old_value", id)
 	
 	var new_inputs: Array[Dictionary] = []
@@ -165,7 +168,7 @@ func set_method(method_id: String) -> bool:
 		if methods_node.get_item_metadata(idx) == method_id:
 			methods_node.select(idx)
 			methods_node.set_meta(&"old_value", method_id)
-			await load_method(method_id)
+			load_method(method_id)
 			return true
 	return false
 
@@ -178,7 +181,7 @@ func reload_methods(reload_api: bool = true) -> void:
 		if has_any_output(0):
 			disconnect_port(PortMode.OUTPUT, 0)
 		methods_node.clear()
-		await clear_input_args()
+		clear_input_args()
 		methods_node.disabled = true
 		methods_node.set_meta(&"old_value", "")
 		return
@@ -232,6 +235,7 @@ func load_method(method_id: String) -> void:
 		# We grab the existing argument to repurpose it.
 		var current_input_type: int = get_slot_type_left(arg_idx + 1)
 		var new_data_type: int = new_argument["type"]
+		
 		var new_port_type: int = 0
 		var new_type_color: String = ""
 		var compatible: bool = false
@@ -281,16 +285,22 @@ func load_method(method_id: String) -> void:
 			
 			if not compatible: # If it isn't compatible we disconnect it.
 				disconnect_port(PortMode.INPUT, arg_idx)
-				await node_disconnected
 		
 		get_index_field(arg_idx + 1).text = new_argument["name"].capitalize()
 		
 		# If the types don't match we assign the type, change the color and icon.
 		if current_input_type != new_port_type:
+			# NOTE: Ok, I was running call_deferred on these 3 before. I don't
+			# remember why. It SEEMS to work well without it and it stops it
+			# from breaking with the ready call.
+			# IF it breaks again, add call_deferred AND block with an if
+			# is_node_ready() to prevent the GRAPHICAL update (set_slot_type_left
+			# should be fine) from messing up with the _ready.
+			# This note is on method and signal node
 			var arg_id: StringName = StringName("argument_" + str(arg_idx + 1))
 			set_input_connection_icon(arg_id, new_icon)
-			set_slot_color_left.call_deferred(arg_idx + 1, COLORS[new_type_color])
-			set_slot_type_left.call_deferred(arg_idx + 1, new_port_type)
+			set_slot_type_left(arg_idx + 1, new_port_type)
+			set_slot_color_left(arg_idx + 1, COLORS[new_type_color])
 	
 	# Now we fix the output slot
 	var new_output_type: int = -1
@@ -319,7 +329,7 @@ func load_method(method_id: String) -> void:
 	
 	if get_slot_type_right(0) != new_output_type:
 		set_slot_type_right(0, new_output_type)
-		set_slot_color_right.call_deferred(0, new_output_color)
+		set_slot_color_right(0, new_output_color)
 		set_output_connection_icon(&"methods", icon)
 	
 	if has_any_output(0):
@@ -341,7 +351,7 @@ func load_method(method_id: String) -> void:
 		fields_to_remove.append(field_id)
 	
 	if not fields_to_remove.is_empty():
-		await remove_fields(fields_to_remove)
+		remove_fields(fields_to_remove)
 		update_node_size.call_deferred()
 
 
@@ -404,7 +414,7 @@ func clear_input_args() -> void:
 	for item in range(get_child_count() - 1, 0, -1):
 		var field_id: StringName = StringName("argument_" + str(item))
 		field_ids.append(field_id)
-	await remove_fields(field_ids, -1)
+	remove_fields(field_ids, -1)
 	update_node_size.call_deferred()
 
 

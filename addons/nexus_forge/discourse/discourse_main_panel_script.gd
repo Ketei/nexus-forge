@@ -3006,19 +3006,22 @@ func display_conversation(conversation: EditorDiscourseDialog, with_locale: Stri
 			elif d_node.node_type == DiscourseGraphNode.DialogueNodeType.LOCALIZED_TEXT:
 				localization_nodes_tree.create_localized_text_node(d_node.get_node_id(), d_node)
 	
-	for output_connection in node_connections:
-		if not graph_map.has(output_connection["from"]) or not graph_map.has(output_connection["to"]):
-			continue
-		if not discourse_graph_edit.connect_discourse_nodes(
-			graph_map[output_connection["from"]].get_node_uuid(),
-			output_connection["from_port"],
-			graph_map[output_connection["to"]].get_node_uuid(),
-			output_connection["to_port"]):
-			NFPluginGameHandler._log_msg(
-				"discourse - editor",
-				"Connection from node '%s' from port '%s' to node '%s' to port '%s' failed" % [graph_map[output_connection["from"]].get_node_id(), output_connection["from_port"], graph_map[output_connection["to"]].get_node_id(), output_connection["to_port"]],
-				NFPluginGameHandler._LogLevel.WARNING)
-			needs_resaving = true
+	# This might come to bite me back in the butt later.
+	# Method nodes use signals, meaning they are a coroutiens, meaning that in
+	# this method (display_conversation) we actually go over those examctly. So
+	# instead of doing probably the right thing which is buiding an await or
+	# something, I just push the connections for idle time, which should
+	# be safe. I HOPE.
+	#
+	# Update: Scratch that!! I made the whole thing synchronous because I
+	# couldn't find the reason for a bug and it turns out it was a SINGLE
+	# call_deferred I FORGOT TO REMOVE!!! Using call_deferred here is
+	# completely fine. I just...
+	# I am done. I need coffee.
+	#
+	# (Leaving this comment until I can verify that the bug mentioned on
+	# the nodes will not present itself.)
+	_connect_discourse_dialog.call_deferred(node_connections, graph_map)
 	
 	if discourse_graph_edit.entry_node == null:
 		var en_node: DiscourseGraphNode = discourse_graph_edit.spawn_node(DiscourseGraphNode.DialogueNodeType.ENTRY)
@@ -3046,6 +3049,26 @@ func display_conversation(conversation: EditorDiscourseDialog, with_locale: Stri
 	discourse_graph_edit.set_deferred(&"scroll_offset", conversation.scroll_offset)
 	
 	return needs_resaving
+
+
+func _connect_discourse_dialog(node_connections: Array[Dictionary], graph_map: Dictionary[String, DiscourseGraphNode]) -> void:
+	var needs_resaving: bool = false
+	for output_connection in node_connections:
+		if not graph_map.has(output_connection["from"]) or not graph_map.has(output_connection["to"]):
+			continue
+		if not discourse_graph_edit.connect_discourse_nodes(
+			graph_map[output_connection["from"]].get_node_uuid(),
+			output_connection["from_port"],
+			graph_map[output_connection["to"]].get_node_uuid(),
+			output_connection["to_port"]):
+			NFPluginGameHandler._log_msg(
+				"discourse - editor",
+				"Connection from node '%s' from port '%s' to node '%s' to port '%s' failed" % [graph_map[output_connection["from"]].get_node_id(), output_connection["from_port"], graph_map[output_connection["to"]].get_node_id(), output_connection["to_port"]],
+				NFPluginGameHandler._LogLevel.WARNING)
+			needs_resaving = true
+	
+	if needs_resaving:
+		_unsaved = true
 
 
 # Loads a conversation into discourse.
@@ -3098,6 +3121,7 @@ func open_conversation(dialog_id: int) -> bool:
 			node_map[item.get_metadata(0)["uuid"]] = item
 			root.remove_child(item)
 		
+		# This is the node tree to the bottom left
 		set_up_node_structure(conversation.node_structure, discourse_nodes_tree.get_root(), node_map)
 		
 		if not node_map.is_empty(): # We left some nodes outside the tree

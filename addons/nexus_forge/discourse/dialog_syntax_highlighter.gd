@@ -138,7 +138,7 @@ func _apply_inner_token_colors(text: String, start: int, end: int, outer_color: 
 	
 	while i < end:
 		var ch: String = text[i]
-		# Changed: skip escaped characters both inside and outside quotes
+		
 		if ch == "\\":
 			i += 2
 			continue

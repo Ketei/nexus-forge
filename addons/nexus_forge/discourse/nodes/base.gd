@@ -22,10 +22,8 @@ signal node_resized(node_uuid: String, from: Vector2, to: Vector2)
 ## to trigger the unsaved file flag on Discourse without creating
 ## an undo/redo action.
 signal node_updated
-## Signal used INTERNALLY to know when the Discourse [GraphEdit]
-## disconnected nodes after a request was made.
-signal node_disconnected
 
+var _parent_graph: NFDiscourseGraphEdit
 
 ## Used to define port modes in multiple methods.
 enum PortMode {
@@ -1028,6 +1026,15 @@ func add_field(field_id: StringName, field_node: Control, expand: bool = false, 
 	return new_index
 
 
+func _disconnect_on_graph_edit(from_node_uuid: String, from_port: int, to_node_uuid: String, to_port: int) -> void:
+	if _parent_graph != null:
+		_parent_graph._disconnect_called_by_node(
+				from_node_uuid,
+				from_port,
+				to_node_uuid,
+				to_port)
+
+
 ## Sets the visibility of the field with [param field_id] to
 ## [param field_visible].
 func set_field_visible(field_id: StringName, field_visible: bool) -> void:
@@ -1048,22 +1055,20 @@ func set_field_visible(field_id: StringName, field_visible: bool) -> void:
 	var out_port: int = field.get_meta(&"output_slot", -1)
 	if -1 < in_port and is_slot_enabled_left(slot) and has_any_input(in_port):
 		var from_graph: DiscourseGraphNode = get_node_connected_to_port(PortMode.INPUT, in_port)
-		disconnect_requested.emit(
+		_disconnect_on_graph_edit(
 			from_graph.get_node_uuid(),
 			from_graph.get_port_connected_to(PortMode.OUTPUT, self, in_port),
 			get_node_uuid(),
-			in_port,
-			self)
-		await node_disconnected
+			in_port)
+		#await node_disconnected
 	if -1 < out_port and is_slot_enabled_right(slot) and has_any_output(out_port):
 		var to_graph: DiscourseGraphNode = get_node_connected_to_port(PortMode.OUTPUT, out_port)
-		disconnect_requested.emit(
+		_disconnect_on_graph_edit(
 			get_node_uuid(),
 			out_port,
 			to_graph.get_node_uuid(),
-			to_graph.get_port_connected_to(PortMode.INPUT, self, out_port),
-			self)
-		await node_disconnected
+			to_graph.get_port_connected_to(PortMode.INPUT, self, out_port))
+		#await node_disconnected
 	field.visible = field_visible
 
 
@@ -1208,13 +1213,11 @@ func remove_field(field_id: StringName, size_change: int = 0) -> void:
 		if has_any_input(node.get_meta(&"input_slot")):
 			var in_target: DiscourseGraphNode = get_node_connected_to_port(PortMode.INPUT, node.get_meta(&"input_slot"))
 			var target_slot: int = in_target.get_port_connected_to(PortMode.OUTPUT, self, node.get_meta(&"input_slot"))
-			disconnect_requested.emit(
+			_disconnect_on_graph_edit(
 				in_target.get_node_uuid(),
 				target_slot,
 				get_node_uuid(),
-				node.get_meta(&"input_slot"),
-				self)
-			await node_disconnected
+				node.get_meta(&"input_slot"))
 			await get_tree().process_frame
 		_input_nodes.remove_at(
 			node.get_meta(&"input_slot"))
@@ -1224,13 +1227,11 @@ func remove_field(field_id: StringName, size_change: int = 0) -> void:
 		if has_any_output(output_slot):
 			var out_target: DiscourseGraphNode = get_node_connected_to_port(PortMode.OUTPUT, node.get_meta(&"output_slot"))
 			var target_slot: int = out_target.get_port_connected_to(PortMode.INPUT, self, node.get_meta(&"output_slot"))
-			disconnect_requested.emit(
+			_disconnect_on_graph_edit(
 				get_node_uuid(),
 				node.get_meta(&"output_slot"),
 				out_target.get_node_uuid(),
-				target_slot,
-				self)
-			await node_disconnected
+				target_slot)
 			await get_tree().process_frame
 		_output_nodes.remove_at(
 			node.get_meta(&"output_slot"))
@@ -1276,13 +1277,11 @@ func remove_fields(field_ids: Array[StringName], size_change: int = 0) -> void:
 			if has_any_input(node.get_meta(&"input_slot")):
 				var in_target: DiscourseGraphNode = get_node_connected_to_port(PortMode.INPUT, node.get_meta(&"input_slot"))
 				var target_slot: int = in_target.get_port_connected_to(PortMode.OUTPUT, self, node.get_meta(&"input_slot"))
-				disconnect_requested.emit(
+				_disconnect_on_graph_edit(
 					in_target.get_node_uuid(),
 					target_slot,
 					get_node_uuid(),
-					node.get_meta(&"input_slot"),
-					self)
-				await node_disconnected
+					node.get_meta(&"input_slot"))
 			_input_nodes.remove_at(
 				node.get_meta(&"input_slot"))
 			
@@ -1291,13 +1290,11 @@ func remove_fields(field_ids: Array[StringName], size_change: int = 0) -> void:
 			if has_any_output(output_slot):
 				var out_target: DiscourseGraphNode = get_node_connected_to_port(PortMode.OUTPUT, node.get_meta(&"output_slot"))
 				var target_slot: int = out_target.get_port_connected_to(PortMode.INPUT, self, node.get_meta(&"output_slot"))
-				disconnect_requested.emit(
+				_disconnect_on_graph_edit(
 					get_node_uuid(),
 					node.get_meta(&"output_slot"),
 					out_target.get_node_uuid(),
-					target_slot,
-					self)
-				await node_disconnected
+					target_slot)
 			_output_nodes.remove_at(
 				node.get_meta(&"output_slot"))
 		compound_size += node.size.y
@@ -1334,21 +1331,19 @@ func disconnect_port(port_mode: PortMode, port_idx: int, connection_idx: int = 0
 	if port_mode == PortMode.INPUT:
 		if port_idx < _input_nodes.size() and connection_idx < _input_nodes[port_idx]["connections"].size():
 			var input_target: DiscourseGraphNode = get_node_connected_to_port(PortMode.INPUT, port_idx, connection_idx)
-			disconnect_requested.emit(
+			_disconnect_on_graph_edit(
 				input_target.get_node_uuid(),
 				input_target.get_port_connected_to(PortMode.OUTPUT, self, port_idx),
 				get_node_uuid(),
-				port_idx,
-				self)
+				port_idx)
 	elif port_mode == PortMode.OUTPUT:
 		if port_idx < _output_nodes.size() and connection_idx < _output_nodes[port_idx]["connections"].size():
 			var output_target: DiscourseGraphNode = get_node_connected_to_port(PortMode.OUTPUT, port_idx, connection_idx)
-			disconnect_requested.emit(
+			_disconnect_on_graph_edit(
 				get_node_uuid(),
 				port_idx,
 				output_target.get_node_uuid(),
-				output_target.get_port_connected_to(PortMode.INPUT, self, port_idx),
-				self)
+				output_target.get_port_connected_to(PortMode.INPUT, self, port_idx))
 
 
 ## Returns wheter this node is localized or not.
