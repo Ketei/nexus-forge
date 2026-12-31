@@ -178,9 +178,15 @@ func _on_dialog_finished() -> void:
 
 
 func load_dialog(dialog_path: String, locale: String, node: String = "") -> void:
+	var node_id: StringName = StringName(node)
 	NexusForge.Discourse.locale = locale
-	if NexusForge.Discourse.load_dialog(dialog_path, StringName(node)):
+	if NexusForge.Discourse.load_dialog(dialog_path, node_id):
 		events_text_edit.text += "[INFO] Dialog loaded: " + dialog_path + "\n"
+		if not node.is_empty():
+			if NexusForge.Discourse._next_id == node_id:
+				events_text_edit.text += "[INFO] Starting on node '%s'\n" % node
+			else:
+				events_text_edit.text += "[ERROR] Coundn't set starting node to '%s'\n" % node
 	else:
 		events_text_edit.text += "[ERROR] Dialog couldn't be loaded\n"
 	events_text_edit.set_deferred("scroll_vertical", events_text_edit.get_v_scroll_bar().max_value)
