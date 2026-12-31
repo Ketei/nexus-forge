@@ -61,20 +61,40 @@ func _post_init() -> void:
 
 func _ready() -> void:
 	graph_icon = get_theme_icon("Callable", "EditorIcons")
-	set_output_connection_icon(&"methods", get_theme_icon("Callable", "EditorIcons"))
+	
+	set_slot_color_left(0, COLORS["method"])
+	set_output_connection_icon(
+			&"methods",
+			get_theme_icon("Callable", "EditorIcons"))
+	
 	for arg_port in range(get_child_count() - 1):
 		var id: StringName = StringName("argument_" + str(arg_port + 1))
 		match get_input_port_type(arg_port):
 			SlotConnectionType.VAR_INT:
-				set_input_connection_icon(id, get_theme_icon("int", "EditorIcons"))
+				set_slot_color_left(0, COLORS["integer"])
+				set_input_connection_icon(
+						id,
+						get_theme_icon("int", "EditorIcons"))
 			SlotConnectionType.VAR_FLOAT:
-				set_input_connection_icon(id, get_theme_icon("float", "EditorIcons"))
+				set_slot_color_left(0, COLORS["float"])
+				set_input_connection_icon(
+						id,
+						get_theme_icon("float", "EditorIcons"))
 			SlotConnectionType.VAR_BOOL:
-				set_input_connection_icon(id, get_theme_icon("bool", "EditorIcons"))
+				set_slot_color_left(0, COLORS["bool"])
+				set_input_connection_icon(
+						id,
+						get_theme_icon("bool", "EditorIcons"))
 			SlotConnectionType.VAR_STRING:
-				set_input_connection_icon(id, get_theme_icon("String", "EditorIcons"))
+				set_slot_color_left(0, COLORS["string"])
+				set_input_connection_icon(
+						id,
+						get_theme_icon("String", "EditorIcons"))
 			_:
-				set_input_connection_icon(id, get_theme_icon("Variant", "EditorIcons"))
+				set_slot_color_left(0, COLORS["any"])
+				set_input_connection_icon(
+						id,
+						get_theme_icon("Variant", "EditorIcons"))
 
 
 func _get_issues() -> PackedStringArray:
@@ -149,7 +169,6 @@ func load_method(method_id: String) -> void:
 			continue # And we continue
 		
 		# We grab the existing argument to repurpose it.
-		#print("Getting slot type left of index %d with a total children of %d" % [arg_idx + 1, child_count])
 		var current_input_type: int = get_slot_type_left(arg_idx + 1)
 		var new_data_type: int = new_argument["type"]
 		var new_port_type: int = 0
@@ -210,17 +229,13 @@ func load_method(method_id: String) -> void:
 		
 		# If the types don't match we assign the type, change the color and icon.
 		if current_input_type != new_port_type:
-			# NOTE: Ok, I was running call_deferred on these 3 before. I don't
-			# remember why. It SEEMS to work well without it and it stops it
-			# from breaking with the ready call.
-			# IF it breaks again, add call_deferred AND block with an if
-			# is_node_ready() to prevent the GRAPHICAL update (set_slot_type_left
-			# should be fine) from messing up with the _ready.
-			# This note is on method and signal node
 			var arg_id: StringName = StringName("argument_" + str(arg_idx + 1))
+			set_slot_type_left(arg_idx + 1, new_port_type)
+			# If error prints because graph nodes are fragile, add an
+			# if condition here to only execute if the node is ready
+			# on these 2 methods below
 			set_input_connection_icon(arg_id, new_icon)
 			set_slot_color_left(arg_idx + 1, COLORS[new_type_color])
-			set_slot_type_left(arg_idx + 1, new_port_type)
 	
 	var fields_to_remove: Array[StringName] = []
 
