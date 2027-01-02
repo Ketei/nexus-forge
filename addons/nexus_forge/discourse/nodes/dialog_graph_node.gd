@@ -6,14 +6,16 @@ signal use_code_editor_pressed(uuid: String, target: TextEdit)
 signal select_character_pressed(uuid: String, target: LineEdit)
 signal character_id_changed(uuid: String, from: String, to: String)
 signal dialog_text_changed(uuid: String, from: String, to: String)
-signal dialog_presist_toggled(uuid: String, is_toggled: bool)
+signal use_prev_speaker_toggled(uuid: String, toggled: bool)
 
 var free_size: Vector2 = Vector2(350.0, 300.0)
-var character_id_ln_edt: LineEdit
 var character_dialog: TextEdit
-var persist_check: CheckBox
 var use_code_editor_btn: Button
 var old_size: Vector2 = Vector2.ZERO
+
+var character_id_ln_edt: LineEdit
+var keep_prev_toggle: CheckButton
+var char_selector_btn: Button
 
 
 func _post_init() -> void:
@@ -32,15 +34,19 @@ func _post_init() -> void:
 	var dialog_box: VBoxContainer = VBoxContainer.new()
 	var char_id_label: Label = Label.new()
 	character_id_ln_edt = LineEdit.new()
-	var char_selector_btn: Button = Button.new()
+	char_selector_btn = Button.new()
 	var dialog_label: Label = Label.new()
 	var dialog_settings: Label = Label.new()
 	var settings_box: HBoxContainer = HBoxContainer.new()
 	character_dialog = load("res://addons/nexus_forge/discourse/textedit_bracket_handler.gd").new()
 	var highlighter: NFEditorDialogSyntaxHighlighter = NFEditorDialogSyntaxHighlighter.new()
-	persist_check = CheckBox.new()
 	var flags_container: HBoxContainer = HBoxContainer.new()
 	use_code_editor_btn = Button.new()
+	keep_prev_toggle = CheckButton.new()
+	
+	keep_prev_toggle.text = "Keep prev." # Or use prev. I dunno
+	keep_prev_toggle.tooltip_text = "Use ID of previous dialogue node"
+	keep_prev_toggle.toggled.connect(_on_use_prev_id_toggled, CONNECT_DEFERRED)
 	
 	use_code_editor_btn.name = &"UseCodeEditorBtn"
 	connection_node.name = &"Connection"
@@ -50,8 +56,8 @@ func _post_init() -> void:
 	character_id_ln_edt.name = &"CharIDLnEdt"
 	dialog_label.name = &"DialogLabel"
 	character_dialog.name = &"DialogTxtEdt"
-	persist_check.name = &"PersistChkBx"
 	char_selector_btn.name = &"SelectCharBtn"
+	keep_prev_toggle.name = &"UsePrevCharIDChkBtn"
 	
 	character_id_ln_edt.set_meta(&"old_value", "")
 	character_dialog.set_meta(&"old_value", "")
@@ -80,8 +86,6 @@ func _post_init() -> void:
 	character_dialog.caret_blink = true
 	character_dialog.syntax_highlighter = highlighter
 	
-	persist_check.size_flags_horizontal = Control.SIZE_EXPAND + Control.SIZE_SHRINK_END
-	persist_check.text = "Persist"
 	flags_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dialog_settings.text = "Settings"
 	dialog_settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -94,13 +98,12 @@ func _post_init() -> void:
 	use_code_editor_btn.pressed.connect(_on_use_code_editor_pressed)
 	
 	settings_box.add_child(dialog_settings)
-	settings_box.add_child(persist_check)
+	settings_box.add_child(keep_prev_toggle)
 	
 	character_id_ln_edt.text_changed.connect(_on_text_changed)
 	character_id_ln_edt.editing_toggled.connect(_on_character_id_edit_toggled)
 	character_dialog.text_changed.connect(_on_text_changed)
 	character_dialog.focus_exited.connect(_on_dialog_text_focus_exited)
-	persist_check.toggled.connect(_on_persist_toggled)
 	
 	id_box.add_child(char_id_label)
 	id_box.add_child(character_id_ln_edt)
@@ -193,8 +196,8 @@ func _get_node_data() -> Dictionary:
 		"next_node": get_uuid_and_port_connected_to(PortMode.OUTPUT, 0)}
 	
 	var metadata: Dictionary = {
-		"character_id": character_id_ln_edt.text,
-		"persist": persist_check.button_pressed,
+		"keep_prev_id": keep_prev_toggle.button_pressed,
+		"character_id": character_id_ln_edt.get_meta(&"old_value", "") if keep_prev_toggle.button_pressed else character_id_ln_edt.text,
 		"size": size,
 		"dialog_text": character_dialog.text.strip_edges()}
 	
@@ -211,22 +214,20 @@ func _set_node_data(data: Dictionary) -> void:
 	
 	var character_data: Variant = metadata.get("character_id")
 	var dialog_data: Variant = metadata.get("dialog_text")
-	var persist_data: Variant = metadata.get("persist")
+	var use_prev: bool = NFValidationUtils.get_if_type(
+			metadata.get("keep_prev_id"),
+			TYPE_BOOL,
+			false)
 	
-	if typeof(character_data) == TYPE_STRING:
+	if character_data is String:
 		set_character_id(character_data)
 	
-	if typeof(dialog_data) == TYPE_STRING:
+	if dialog_data is String:
 		set_dialog_text(dialog_data)
 	
-	if typeof(persist_data) == TYPE_BOOL:
-		persist_check.set_pressed_no_signal(persist_data)
-
-
-func _on_persist_toggled(is_toggled: bool) -> void:
-	dialog_presist_toggled.emit(
-			get_node_uuid(),
-			is_toggled)
+	
+	if use_prev is bool:
+		set_keep_prev_character_id(use_prev)
 
 
 func _on_character_id_edit_toggled(is_toggled: bool) -> void:
@@ -244,6 +245,19 @@ func _on_character_id_edit_toggled(is_toggled: bool) -> void:
 			get_node_uuid(),
 			old_value,
 			new_value)
+
+
+func _on_use_prev_id_toggled(toggled_on: bool) -> void:
+	if toggled_on:
+		character_id_ln_edt.text = "(Using Previous)"
+		character_id_ln_edt.editable = false
+		char_selector_btn.disabled = true
+	else:
+		character_id_ln_edt.text = character_id_ln_edt.get_meta(&"old_value", "")
+		character_id_ln_edt.editable = true
+		char_selector_btn.disabled = false
+	
+	use_prev_speaker_toggled.emit(_uuid, toggled_on)
 
 
 func _on_dialog_text_focus_exited() -> void:
@@ -274,18 +288,25 @@ func _on_select_character_btn_pressed() -> void:
 	select_character_pressed.emit(get_node_uuid(), character_id_ln_edt)
 
 
-func set_persist_dialog(is_enabled: bool) -> void:
-	persist_check.set_pressed_no_signal(is_enabled)
-
-
 func set_dialog_text(text: String) -> void:
 	character_dialog.text = text
 	character_dialog.set_meta(&"old_value", text)
 
 
 func set_character_id(id: String) -> void:
-	character_id_ln_edt.text = id
+	if not keep_prev_toggle.button_pressed:
+		character_id_ln_edt.text = id
 	character_id_ln_edt.set_meta(&"old_value", id)
+
+
+func set_keep_prev_character_id(keep: bool) -> void:
+	keep_prev_toggle.set_pressed_no_signal(keep)
+	if keep:
+		character_id_ln_edt.text = "(Using Previous)"
+		character_id_ln_edt.editable = false
+	else:
+		character_id_ln_edt.text = character_id_ln_edt.get_meta(&"old_value", "")
+		character_id_ln_edt.editable = true
 
 
 func get_character_id() -> String:

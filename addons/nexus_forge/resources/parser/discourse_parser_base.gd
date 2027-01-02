@@ -99,6 +99,7 @@ var _resource_id: StringName = &""
 var _conversation_started: bool = false
 var _next_id: StringName = &""
 var _current_id: StringName = &""
+var _current_speaker: StringName = &"" # Used for new dialogue nodes feature
 var _conversation_cache: NFLRUResourceCache = null
 var _parser_regex: RegEx = RegEx.new()
 var _node_travel_stack: Array[StringName] = []
@@ -501,8 +502,14 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 				var speed_node: StringName = settings.get("dialog_speed", &"")
 				var text_source_node: StringName = node_data.get("text_source", &"")
 				
-				var character_id: StringName = node_data.get("character_id", &"")
-				var persist_dialogue: bool = node_data.get("persist", false)
+				var character_id: StringName = &""
+				var keep_prev_id: bool = node_data.get("keep_prev_id", false)
+				if keep_prev_id:
+					character_id = _current_speaker
+				else:
+					character_id = node_data.get("character_id", &"")
+					_current_speaker = character_id
+				
 				var font: String = ""
 				var scene: String = ""
 				var speed: float = 0.0
@@ -539,7 +546,6 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 								text_data["text"],
 								text_data["is_override"]),
 						"character_id": character_id,
-						"persist": persist_dialogue,
 						"font": font,
 						"scene": scene,
 						"speed": speed,
@@ -567,7 +573,6 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 								text,
 								is_override),
 						"character_id": character_id,
-						"persist": persist_dialogue,
 						"font": font,
 						"scene": scene,
 						"speed": speed,
@@ -637,7 +642,15 @@ func _process_logic(node_id: StringName) -> Dictionary[String, Variant]:
 						var unlocked: bool = _to_bool(
 								_get_data(unlocked_node, true),
 								true)
-						var text: String = localized_options[idx]
+						
+						var override_node: StringName = option_settings.get("text_override", &"")
+						var text: String = ""
+						
+						if override_node.is_empty():
+							text = _get_data_string(override_node, localized_options[idx])
+						else:
+							text = localized_options[idx]
+						
 						var choice_metadata: Dictionary[String, Variant] = {}
 						
 						for meta_key in meta_data:
@@ -1043,6 +1056,10 @@ func _get_data(node_id: StringName, fallback = null, _remaining_travels: int = 2
 		NodeTypes.RESOURCE:
 			return data.get("resource_path", fallback)
 		_:
+			NFPluginGameHandler._log_msg(
+					"discourse",
+					"Attempting to get data of a non-data node '%s'. Returning fallback." % data.get("name", "[UNKNOWN]"),
+					NFPluginGameHandler._LogLevel.ERROR)
 			return fallback
 
 

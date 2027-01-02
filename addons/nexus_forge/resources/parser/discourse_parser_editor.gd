@@ -266,8 +266,14 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 				var speed: float = 0.0
 				var display_name: String = ""
 				var portrait_id: String = ""
-				var character_id: StringName = metadata.get("character_id", &"")
-				var text_persist: bool = metadata.get("persist", false)
+				var use_prev_id: bool = metadata.get("keep_prev_id", false)
+				var character_id: StringName = &""
+				if use_prev_id:
+					character_id = _current_speaker
+				else:
+					character_id = metadata.get("character_id", &"")
+					_current_speaker = character_id
+				
 				var dialog_metadata: Dictionary[String, Variant] = {}
 				
 				# --- Connections ---
@@ -343,7 +349,6 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 								text_data["text"],
 								text_data["is_override"]),
 						"character_id": character_id,
-						"persist": text_persist,
 						"font": font,
 						"scene": scene,
 						"speed": speed,
@@ -371,7 +376,6 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 								text,
 								is_override),
 						"character_id": character_id,
-						"persist": text_persist,
 						"font": font,
 						"scene": scene,
 						"speed": speed,
@@ -433,11 +437,17 @@ func _process_logic(id: StringName) -> Dictionary[String, Variant]:
 						if not show:
 							continue
 						
+						var text_override_node: String = opt_node_inputs.get("text_override", E).get(T, "")
 						var unlocked_node: String = opt_node_inputs.get("option_unlocked", E).get(T, "")
 						var hint_node: String = opt_node_inputs.get("locked_hint", E).get(T, "")
 						var metadata_node: String = opt_node_inputs.get("metadata", E).get(T, "")
 						
-						var choice_text: String = localized_choices[option_idx]
+						var choice_text: String = ""
+						if text_override_node.is_empty():
+							choice_text = localized_choices[option_idx]
+						else:
+							choice_text = _get_data_string_editor(text_override_node, localized_choices[option_idx])
+						
 						var unlocked: bool = true if unlocked_node.is_empty() else _get_bool_result(unlocked_node, true)
 						var option_metadata: Dictionary[String, Variant] = {}
 						

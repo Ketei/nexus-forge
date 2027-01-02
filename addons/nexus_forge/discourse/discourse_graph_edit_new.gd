@@ -26,7 +26,7 @@ signal comment_node_text_changed(uuid: String, old_comment: String, new_comment:
 signal comparation_node_operator_changed(uuid: String, old_operator: int, new_operator: int)
 signal dialog_node_character_id_changed(uuid: String, from: String, to: String)
 signal dialog_node_text_changed(uuid: String, from: String, to: String)
-signal dialog_node_presist_toggled(uuid: String, is_toggled: bool)
+signal dialog_node_use_perv_character_id(uuid: String, use: bool)
 signal choice_node_text_changed(node_uuid: String, choice_idx: int, old_text: String, new_text: String)
 signal choices_node_resized(node_uuid: String, old_snapshot: Dictionary, new_snapshot: Dictionary)
 signal shortcut_node_target_changed(node_uuid: String, old_anchor: String, new_anchor: String)
@@ -506,7 +506,7 @@ func new_dialog_node(node_type: DialogNodes, uuid: String = "") -> DiscourseGrap
 			created_node.select_character_pressed.connect(_on_use_character_selector_pressed)
 			created_node.character_id_changed.connect(dialog_node_character_id_changed.emit)
 			created_node.dialog_text_changed.connect(dialog_node_text_changed.emit)
-			created_node.dialog_presist_toggled.connect(dialog_node_presist_toggled.emit)
+			created_node.use_prev_speaker_toggled.connect(dialog_node_use_perv_character_id.emit)
 		DialogNodes.CHOICES:
 			created_node = preload("res://addons/nexus_forge/discourse/nodes/dialog_options.gd").new(uuid, "", true, true, true)
 			created_node.use_code_editor_pressed.connect(_on_use_code_editor_requested)
@@ -620,7 +620,6 @@ func new_dialog_node(node_type: DialogNodes, uuid: String = "") -> DiscourseGrap
 			created_node = load(_custom_nodes[node_type]).new(uuid)
 	
 	created_node.node_updated.connect(dialog_changed.emit, CONNECT_DEFERRED)
-	#created_node.disconnect_requested.connect(_on_disconnection_request, CONNECT_DEFERRED)
 	created_node.close_requested.connect(_close_requested, CONNECT_DEFERRED)
 	created_node.duplicate_requested.connect(_on_duplicate_node_button_pressed, CONNECT_DEFERRED)
 	created_node.localize_node_toggled.connect(_on_localize_node_toggled, CONNECT_DEFERRED)
@@ -2202,11 +2201,10 @@ func set_dialog_node_dialog_text(node_uuid: String, text: String) -> void:
 		node.set_dialog_text(text)
 
 
-func set_dialog_node_persist_enabled(node_uuid: String, persist: bool) -> void:
+func set_dialog_node_keep_prev_char_id(node_uuid: String, use: bool) -> void:
 	var node: DiscourseGraphNode = get_discourse_node(node_uuid)
-	
 	if node != null and node.node_type == DialogNodes.DIALOG:
-		node.set_persist_dialog(persist)
+		node.set_keep_prev_character_id(use)
 
 
 func set_choice_node_text(node_uuid: String, choice_id: int, to: String) -> void:

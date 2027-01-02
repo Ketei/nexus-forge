@@ -8,6 +8,8 @@ extends DiscourseDialog
 ## [ReleaseDiscourseDialog] and the original files are NOT included.
 
 
+const _LATEST_VERSION: int = 2
+
 static var _regex_search: RegEx
 
 ## Offset for the [GraphEdit] in Discourse.
@@ -116,6 +118,8 @@ var collapsed_state: Dictionary[String, bool] = {}
 ## The folder structure of this dialogue file.
 @export_storage var node_structure: Array[Dictionary] = []
 
+@export_storage var _version: int = 1
+
 # Local ID map that builds as calls are made for optimization.
 var _id_map: Dictionary[String, String] = {} # User given ID / UUID
 
@@ -123,6 +127,33 @@ var _id_map: Dictionary[String, String] = {} # User given ID / UUID
 static func _static_init() -> void:
 	_regex_search = RegEx.new()
 	_regex_search.compile("\\{[\\$\\!][^\\s\\}]+\\}")
+
+
+# Intended to update previous dialogue files to the latest version while
+# preserving data
+static func _upgrade_discourse_file(file: EditorDiscourseDialog) -> void:
+	if file == null:
+		return
+	
+	var current_version: int = file._version
+	
+	if current_version == 1:
+		# An extra input PORT at the top on choices config. Meaning that all
+		# connections pointing at settings need their output ports changed to
+		# point to that plus 1.
+		for uuid in file.node_data:
+			var data: Dictionary = file.node_data[uuid]
+			var out_conn: Dictionary = data.get("output_connections", NFDictUtils.EMPTY)
+			for conn_id in out_conn:
+				var conn_uuid: String = out_conn[conn_id].get("target_node_uuid", &"")
+				var conn_data: Dictionary = file.node_data.get(conn_uuid, NFDictUtils.EMPTY)
+				if conn_data.get("type", NFDialogParser.NodeTypes.INVALID) == NFDialogParser.NodeTypes.SETTINGS_OPTION:
+					var current_port: int = out_conn[conn_id]["target_port"]
+					out_conn[conn_id]["target_port"] = current_port + 1
+			
+		current_version += 1
+	
+	file._version = _LATEST_VERSION
 
 
 ## Returns an array with all the format arguments of the prase [param phrase_text].[br]
@@ -821,6 +852,9 @@ func clear() -> void:
 ## [DiscourseDialog] version for release. Intended ONLY to be used by the 
 ## NexusForge export plugin.
 func convert_for_release(api_methods: Dictionary[StringName, Dictionary]) -> DiscourseDialog:
+	if _version < _LATEST_VERSION:
+		EditorDiscourseDialog._upgrade_discourse_file(self)
+	
 	var available_methods: Dictionary = preload("res://addons/nexus_forge/discourse/nodes/method_call_node.gd").get_user_methods()
 	var available_signals: Dictionary = preload("res://addons/nexus_forge/discourse/nodes/signal_node.gd").get_user_signals()
 	
@@ -939,6 +973,7 @@ func convert_for_release(api_methods: Dictionary[StringName, Dictionary]) -> Dis
 					var new_option: Dictionary[String, Variant] = {
 						"next_node": target_finder.get_target(option["output_connections"]["next_node"]["target_node_uuid"]),
 						"settings": {
+							"text_override": &"",
 							"available": &"",
 							"unlocked": &"",
 							"lock_hint": &"",
@@ -946,6 +981,12 @@ func convert_for_release(api_methods: Dictionary[StringName, Dictionary]) -> Dis
 					
 					if not option["input_connections"]["settings"]["target_node_uuid"].is_empty():
 						var option_settings: Dictionary = node_data[option["input_connections"]["settings"]["target_node_uuid"]]
+						var in_conn: Dictionary = option_settings.get("input_connections", NFDictUtils.EMPTY)
+						
+						var text_override: StringName = in_conn.get("text_override", NFDictUtils.EMPTY).get("target_node_uuid", &"")
+						if not text_override.is_empty():
+							new_option["settings"]["text_override"] = target_finder.get_target(text_override)
+						
 						if not option_settings["input_connections"]["option_available"]["target_node_uuid"].is_empty():
 							new_option["settings"]["available"] = target_finder.get_target(option_settings["input_connections"]["option_available"]["target_node_uuid"])
 						

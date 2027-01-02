@@ -256,13 +256,13 @@ expand_margin_right = 2.0
 anti_aliasing = false
 
 [resource]
-Button/colors/icon_disabled_color = Color(1, 1, 1, 1)
 GraphNode/constants/separation = 8
 GraphNode/styles/panel = SubResource("StyleBoxFlat_iusu8")
 GraphNode/styles/panel_selected = SubResource("StyleBoxFlat_svvrm")
 GraphNode/styles/slot = null
 GraphNode/styles/titlebar = SubResource("StyleBoxFlat_8mmoc")
 GraphNode/styles/titlebar_selected = SubResource("StyleBoxFlat_84rvq")
+LineEdit/colors/font_uneditable_color = Color(0.875, 0.875, 0.875, 0.5)
 TypeData/base_type = &"GraphNode"
 TypeData/styles/panel = SubResource("StyleBoxFlat_8ra8b")
 TypeData/styles/panel_selected = SubResource("StyleBoxFlat_bh215")

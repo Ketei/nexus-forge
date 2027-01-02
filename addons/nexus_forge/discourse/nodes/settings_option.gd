@@ -11,15 +11,14 @@ func _post_init() -> void:
 	parent_port = 0
 	size = Vector2(180, 170)
 	
-	var option_connection: Label = Label.new()
+	var text_override: Label = Label.new()
 	var option_available: Label = Label.new()
 	var option_unblocked: Label = Label.new()
 	var option_hint: Label = Label.new()
 	var metadata_label: Label = Label.new()
 	
-	option_connection.text = "Choice"
-	option_connection.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	option_connection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_override.text = "Text"
+	text_override.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	
 	option_available.text = "Show"
 	option_available.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -34,12 +33,12 @@ func _post_init() -> void:
 	option_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	
 	add_field(
-			&"connection",
-			option_connection,
+			&"connection_and_text_override",
+			text_override,
 			false,
-			-1,
+			SlotConnectionType.VAR_STRING,
 			SlotConnectionType.SETTINGS_OPTION)
-
+	
 	add_field(
 			&"available",
 			option_available,
@@ -69,25 +68,29 @@ func _post_init() -> void:
 
 
 func _ready() -> void:
+	set_input_connection_icon(&"connection_and_text_override", get_theme_icon("String", "EditorIcons"))
 	set_input_connection_icon(&"available", get_theme_icon("bool", "EditorIcons"))
 	set_input_connection_icon(&"unblocked", get_theme_icon("bool", "EditorIcons"))
 	set_input_connection_icon(&"hint", get_theme_icon("String", "EditorIcons"))
 	set_input_connection_icon(&"metadata", load("res://addons/nexus_forge/icons/metadata_icon.svg"))
 	
-	set_slot_color_right(0, COLORS["setting"])
+	set_slot_color_left(0, COLORS["string"])
 	set_slot_color_left(1, COLORS["bool"])
 	set_slot_color_left(2, COLORS["bool"])
 	set_slot_color_left(3, COLORS["string"])
 	set_slot_color_left(4, COLORS["metadata"])
+	
+	set_slot_color_right(0, COLORS["setting"])
 
 
 func _get_node_data() -> Dictionary:
 	var output_connections: Dictionary = {
 		"option_node": get_uuid_and_port_connected_to(PortMode.OUTPUT, 0)}
 	var input_connections: Dictionary = {
-		"option_available": get_uuid_and_port_connected_to(PortMode.INPUT, 0),
-		"option_unlocked": get_uuid_and_port_connected_to(PortMode.INPUT, 1),
-		"locked_hint": get_uuid_and_port_connected_to(PortMode.INPUT, 2),
-		"metadata": get_uuid_and_port_connected_to(PortMode.INPUT, 3)}
+		"text_override": get_uuid_and_port_connected_to(PortMode.INPUT, 0),
+		"option_available": get_uuid_and_port_connected_to(PortMode.INPUT, 1),
+		"option_unlocked": get_uuid_and_port_connected_to(PortMode.INPUT, 2),
+		"locked_hint": get_uuid_and_port_connected_to(PortMode.INPUT, 3),
+		"metadata": get_uuid_and_port_connected_to(PortMode.INPUT, 4)}
 	
 	return _build_node_data({}, output_connections, input_connections)

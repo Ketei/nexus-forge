@@ -7,6 +7,7 @@ const PLUGIN_NAME: String = "NexusForge"
 const PLUGIN_ICON_PATH: String = "res://addons/nexus_forge/icons/nexus_forge_small.svg"
 const HANDLED_CLASSES: Array[StringName] = [&"EditorDiscourseDialog", &"NFCharacterSheet", &"NFPhraseMap", &"NFQuest"]
 const TOOL_NAME: String = "Nexus Forge Character Lookup"
+const UPGRADE_TOOL_NAME: String = "Upgrade Nexus Forge Resources..."
 const PLUGIN_CACHE_PATH: String = "user://nexus_forge/plugin_config.cfg"
 
 var editor_view: Control = null
@@ -117,6 +118,7 @@ func _enter_tree() -> void:
 		editor_view.characters.character_opened.connect(_on_character_opened)
 	
 	add_tool_menu_item(TOOL_NAME, _on_scan_folder_selected)
+	add_tool_menu_item(UPGRADE_TOOL_NAME, _on_upgrade_files_selected)
 	
 	resource_saved.connect(_on_resource_saved, CONNECT_DEFERRED)
 	var fs: EditorFileSystem = EditorInterface.get_resource_filesystem()
@@ -173,6 +175,7 @@ func _get_unsaved_status(for_scene: String) -> String:
 func _exit_tree() -> void:
 	remove_export_plugin(export_plugin)
 	remove_tool_menu_item(TOOL_NAME)
+	remove_tool_menu_item(UPGRADE_TOOL_NAME)
 	if editor_view:
 		editor_view.queue_free()
 	resource_saved.disconnect(_on_resource_saved)
@@ -789,6 +792,128 @@ func _on_resource_removed(object: Resource) -> void:
 			ProjectSettings.save()
 			if editor_view.recipes != null:
 				editor_view.recipes.reload_recipe_resource()
+
+
+func _on_upgrade_files_selected() -> void:
+	var confirmation := ConfirmationDialog.new()
+	confirmation.title = "Please Confrim..."
+	confirmation.ok_button_text = "Scan & Upgrade"
+	confirmation.cancel_button_text = "     Cancel     "
+	confirmation.dialog_text = """Files created with previous versions of Nexus Forge might
+			have minor differences on structures or data added, removed
+			or changed.
+
+			This tool will scan your project for relevant files and
+			update/upgrade them to the latest version.
+
+			Scanning and upgrading might take some time depending on
+			the project size and the files might close or reload without
+			saving if you have them open in the plugin.
+
+			Upgrading is only reccomended if you were using a previous
+			version and the author stated that resource updates were
+			necessary."""
+	confirmation.confirmed.connect(_on_upgrade_plugin_files_confirmed.bind(confirmation))
+	confirmation.canceled.connect(_on_upgrade_plugin_files_canceled.bind(confirmation))
+	EditorInterface.popup_dialog_centered(confirmation)
+
+
+func _on_upgrade_plugin_files_confirmed(dialog: ConfirmationDialog) -> void:
+	var efs: EditorFileSystem = EditorInterface.get_resource_filesystem()
+	var sys_directory: EditorFileSystemDirectory = efs.get_filesystem()
+	var outdated_files: Dictionary[String, String] = {} # [Path, Type]
+	
+	_traverse_for_old_resources(sys_directory, outdated_files)
+	
+	var discourse_enabled: bool = editor_view and editor_view.discourse
+	for path_outdated in outdated_files:
+		match outdated_files[path_outdated]:
+			"EditorDiscourseDialog":
+				var file: EditorDiscourseDialog = load(path_outdated)
+				if discourse_enabled and editor_view.discourse:
+					var instance_id: int = file.get_instance_id()
+					if editor_view.discourse._open_files.has(instance_id):
+						editor_view.discourse.close_dialog_resource(instance_id)
+				EditorDiscourseDialog._upgrade_discourse_file(file)
+				ResourceSaver.save(file, path_outdated)
+	
+	var log_msg: String = ""
+	
+	if outdated_files.is_empty():
+		log_msg = "Scan finished. No outdated files found."
+	else:
+		log_msg = "Scan Finished. %s outdated file(s) found and upgraded." % outdated_files.size()
+		
+	NFPluginGameHandler._log_msg(
+			"plugin",
+			log_msg)
+	
+
+
+func _traverse_for_old_resources(dir: EditorFileSystemDirectory, results: Dictionary[String, String]) -> void:
+	for index in range(dir.get_file_count()):
+		var path: String = dir.get_file_path(index)
+		if path.get_extension() == "tres":
+			var res_data: Dictionary = parse_outdated_file(path)
+			if res_data["needs_update"]:
+				results[path] = res_data["type"]
+	
+	for sub_index in range(dir.get_subdir_count()):
+		_traverse_for_old_resources(dir.get_subdir(sub_index), results)
+
+
+# Specific right now for dialogues
+func parse_outdated_file(file_path: String, id_property: String = "_version") -> Dictionary:
+	var data: Dictionary = {"needs_update": false, "type": ""}
+	var file: FileAccess = FileAccess.open(file_path, FileAccess.READ)
+	
+	if file == null:
+		return data
+
+	var is_valid_class: bool = false
+	var in_main_resource: bool = false
+	
+	while not file.eof_reached():
+		var line: String = file.get_line().strip_edges()
+		
+		if line.is_empty():
+			continue
+			
+		if not is_valid_class:
+			if line.begins_with("[gd_resource"):
+				if "script_class=\"EditorDiscourseDialog\"" in line:
+					is_valid_class = true
+					data["type"] = "EditorDiscourseDialog"
+					data["needs_update"] = true
+					continue
+				else:
+					return data 
+			continue 
+		
+		if not in_main_resource:
+			if line == "[resource]":
+				in_main_resource = true
+			continue
+		
+		if in_main_resource:
+			if line.begins_with("["):
+				return data 
+			
+			if line.begins_with(id_property + " =") or line.begins_with(id_property + "="):
+				var parts: PackedStringArray = line.split("=", true, 1)
+				if parts.size() == 2:
+					var id_value: String = parts[1].strip_edges()
+					if id_value.is_valid_float():
+						var version: int = int(id_value)
+						if EditorDiscourseDialog._LATEST_VERSION <= version:
+							data["needs_update"] = false
+						return data
+	
+	return data
+
+
+func _on_upgrade_plugin_files_canceled(dialog: ConfirmationDialog) -> void:
+	dialog.queue_free()
 
 
 func _on_scan_folder_selected() -> void:

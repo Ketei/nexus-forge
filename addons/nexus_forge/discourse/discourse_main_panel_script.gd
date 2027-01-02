@@ -146,7 +146,7 @@ const NODE_INFO: Dictionary[int, Dictionary] = {
 		"color": SETTINGS_COLOR},
 	NFDialogParser.NodeTypes.RESOURCE: {
 		"name": "Resource",
-		"color": RESOURCE_COLOR}
+		"color": RESOURCE_COLOR},
 }
 
 const CUSTOM_NODES: Array[Dictionary] = [
@@ -559,7 +559,7 @@ func ready_plugin(base_locale: String = "") -> void:
 		"Saves the current dialogue resource")
 	file_popup.add_separator()
 	file_popup.add_icon_item(
-		get_theme_icon("Play", "EditorIcons"),
+		get_theme_icon("MainPlay", "EditorIcons"),
 		"Play current dialog",
 		DiscourseFileMenuID.PLAY_CURRENT_DIALOG)
 	file_popup.set_item_tooltip(
@@ -836,7 +836,7 @@ func ready_plugin(base_locale: String = "") -> void:
 	discourse_graph_edit.comparation_node_operator_changed.connect(_on_comparation_node_operator_changed)
 	discourse_graph_edit.dialog_node_character_id_changed.connect(_on_dialog_node_character_id_changed)
 	discourse_graph_edit.dialog_node_text_changed.connect(_on_dialog_node_text_changed)
-	discourse_graph_edit.dialog_node_presist_toggled.connect(_on_dialog_node_presist_toggled)
+	discourse_graph_edit.dialog_node_use_perv_character_id.connect(_on_dialog_node_use_prev_char_toggled)
 	discourse_graph_edit.choice_node_text_changed.connect(_on_choice_node_text_changed)
 	discourse_graph_edit.choices_node_resized.connect(_on_choices_node_resized)
 	discourse_graph_edit.shortcut_node_target_changed.connect(_on_shortcut_node_target_changed)
@@ -2406,7 +2406,16 @@ func load_dialog_files(files: Array[String]) -> void:
 		if not FileAccess.file_exists(file):
 			continue
 		var loaded: Resource = load(file)
+		var updated: bool = false
 		if loaded != null and loaded is EditorDiscourseDialog:
+			if loaded._version < EditorDiscourseDialog._LATEST_VERSION:
+				EditorDiscourseDialog._upgrade_discourse_file(loaded)
+				NFPluginGameHandler._log_msg(
+						"discourse - editor",
+						"Resource '%s' updated. Save to apply changes. Consider running the upgrade tool" % file,
+						NFPluginGameHandler._LogLevel.INFO)
+				updated = true
+			
 			var filename: String = file.get_file()
 			var path_hash: String = file.md5_text()
 			var absolute_path: String = ProjectSettings.globalize_path("res://.godot/editor/")
@@ -2430,7 +2439,7 @@ func load_dialog_files(files: Array[String]) -> void:
 			if _open_files.has(loaded.get_instance_id()):
 				continue
 			else:
-				load_conversation(loaded, false)
+				load_conversation(loaded, false, updated)
 
 
 func save_current_dialog_to_memory() -> void:
@@ -2622,9 +2631,17 @@ func load_dialog_from_file(file_path: String) -> EditorDiscourseDialog:
 		return null
 	
 	var dialog_resource: EditorDiscourseDialog = resource
-	
 	if _open_files.has(resource.get_instance_id()):
 		return dialog_resource
+	
+	var updated: bool = false
+	if dialog_resource._version < EditorDiscourseDialog._LATEST_VERSION:
+		EditorDiscourseDialog._upgrade_discourse_file(dialog_resource)
+		NFPluginGameHandler._log_msg(
+				"discourse - editor",
+				"Resource '%s' updated. Save to apply changes. Consider running the upgrade tool" % file_path,
+				NFPluginGameHandler._LogLevel.INFO)
+		updated = true
 	
 	var filename: String = file_path.get_file()
 	var path_hash: String = file_path.md5_text()
@@ -2649,7 +2666,7 @@ func load_dialog_from_file(file_path: String) -> EditorDiscourseDialog:
 			dialog_resource.scroll_offset = position_offset
 			dialog_resource.zoom = zoom
 	
-	load_conversation(dialog_resource, false)
+	load_conversation(dialog_resource, false, updated)
 	
 	return dialog_resource
 
@@ -2672,7 +2689,16 @@ func _on_open_conversation_pressed() -> void:
 				if open_conversation(file_id):
 					_unsaved = true
 				return
-
+			
+			var updated: bool = false
+			if resource._version < EditorDiscourseDialog._LATEST_VERSION:
+				EditorDiscourseDialog._upgrade_discourse_file(resource)
+				NFPluginGameHandler._log_msg(
+						"discourse - editor",
+						"Resource '%s' updated. Save to apply changes. Consider running the upgrade tool" % result[1],
+						NFPluginGameHandler._LogLevel.INFO)
+				updated = true
+			
 			var filename: String = result[1].get_file()
 			var path_hash: String = result[1].md5_text()
 			var absolute_path: String = ProjectSettings.globalize_path("res://.godot/editor/")
@@ -2705,7 +2731,7 @@ func _on_open_conversation_pressed() -> void:
 			if active_conversation != null:
 				save_current_dialog_to_memory()
 			
-			load_conversation(resource)
+			load_conversation(resource, true, updated)
 			_open_files[file_id]["scroll_offset"] = false
 			add_to_recently_opened_files(result[1])
 
@@ -2808,12 +2834,20 @@ func plugin_file_selected(file: EditorDiscourseDialog):
 		if open_conversation(file_id):
 			_unsaved = true
 	else:
+		var updated: bool = false
+		if file._version < EditorDiscourseDialog._LATEST_VERSION:
+			EditorDiscourseDialog._upgrade_discourse_file(file)
+			NFPluginGameHandler._log_msg(
+						"discourse - editor",
+						"Resource '%s' updated. Save to apply changes. Consider running the upgrade tool" % file,
+						NFPluginGameHandler._LogLevel.INFO)
+			updated = true
 		var props: Dictionary[String, Variant] = get_file_saved_properties(file.resource_path)
 		file.zoom = props["zoom"]
 		file.scroll_offset = props["scroll_offset"]
 		file.collapsed_state.assign(props["collapsed_state"])
 		
-		load_conversation(file, true)
+		load_conversation(file, true, updated)
 	
 	add_to_recently_opened_files(file.resource_path)
 
@@ -3165,7 +3199,7 @@ func open_conversation(dialog_id: int) -> bool:
 
 
 # Adds a conversation into the list, can open it.
-func load_conversation(data: EditorDiscourseDialog, open_conv: bool = true) -> void:
+func load_conversation(data: EditorDiscourseDialog, open_conv: bool = true, is_unsaved: bool = false) -> void:
 	var conversation_id: int = data.get_instance_id()
 	
 	if not _open_files.has(conversation_id):
@@ -3174,7 +3208,7 @@ func load_conversation(data: EditorDiscourseDialog, open_conv: bool = true) -> v
 		_open_files[conversation_id] = {
 			"resource": data,
 			"undo": new_undo,
-			"unsaved": false,
+			"unsaved": is_unsaved,
 			"initial_state": {
 				"zoom": data.zoom,
 				"scroll_offset": data.scroll_offset,
@@ -3189,6 +3223,8 @@ func load_conversation(data: EditorDiscourseDialog, open_conv: bool = true) -> v
 	if open_conv:
 		if open_conversation(conversation_id):
 			_unsaved = true
+	elif is_unsaved:
+		conversation_tree.set_dialog_unsaved(conversation_id, true)
 
 
 func save_localizer_data(for_locale: String) -> void:
@@ -5213,10 +5249,10 @@ func _do_update_dialog_node_text(node_uuid: String, to: String, locale: String) 
 		_set_dialog_previewer_text(to)
 
 
-func _on_dialog_node_presist_toggled(node_uuid: String, is_toggled: bool) -> void:
-	undo.create_action("Toggle Dialog Node Persist")
-	undo.add_do_method(discourse_graph_edit.set_dialog_node_persist_enabled.bind(node_uuid, is_toggled))
-	undo.add_undo_method(discourse_graph_edit.set_dialog_node_persist_enabled.bind(node_uuid, not is_toggled))
+func _on_dialog_node_use_prev_char_toggled(node_uuid: String, use: bool) -> void:
+	undo.create_action("Toggle Dialog Use Prev. Character ID")
+	undo.add_do_method(discourse_graph_edit.set_dialog_node_keep_prev_char_id.bind(node_uuid, use))
+	undo.add_undo_method(discourse_graph_edit.set_dialog_node_keep_prev_char_id.bind(node_uuid, not use))
 	undo.commit_action(false)
 	_on_conversation_changed()
 
